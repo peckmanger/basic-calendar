@@ -15,7 +15,7 @@ export interface Snack { id: number; text: string; undo?: Change[]; action?: { l
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
 export const ui = {
-  view: (saved ?? 'month') as View, date: today(), panels: [] as Panel[], drawer: false, side: true, snack: null as Snack | null, clip: null as Occ | null,
+  view: (saved ?? 'month') as View, date: today(), /** Counts up when a button asks to go to the date, also if it stays the same. */ jump: 0, panels: [] as Panel[], drawer: false, side: true, snack: null as Snack | null, clip: null as Occ | null,
 };
 let subs = new Set<() => void>(), timer = 0, n = 0;
 export const onUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };

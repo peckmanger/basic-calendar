@@ -10,6 +10,7 @@ import type { Calendar, CalSet, Occ } from '../lib/types.ts';
 import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
 import { Dialog, Icon, IconBtn, Segs, Switch } from './bits.tsx';
 import { Reminders } from './event.tsx';
+import { Select } from './menu.tsx';
 import { closeAll, colorOf, pop, push, run, set, snack, ui } from './state.ts';
 
 const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
@@ -50,6 +51,7 @@ export function CalendarDialog({ cal }: { cal: Calendar | null }) {
   const live = cal ? store.calendars.get(cal.id) ?? cal : null, own = !live || store.role(live) === 'owner', s = store.settings;
   const [c, setC] = useState(() => live ?? store.newCalendar('', COLORS[store.cals.length % COLORS.length])), [color, setColor] = useState(live ? store.color(live) : c.color);
   const [email, setEmail] = useState(''), [role, setRole] = useState<'viewer' | 'editor'>('viewer'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false);
+  const roles = [{ v: 'viewer', l: t('viewer') }, { v: 'editor', l: t('editor') }];
   const members = store.members.filter((m) => m.calendar_id === c.id);
   const save = async (e: Event) => {
     e.preventDefault();
@@ -72,14 +74,14 @@ export function CalendarDialog({ cal }: { cal: Calendar | null }) {
     <Dialog title={live ? (own ? t('editCal') : live.name) : t('newCal')} onClose={pop} head={<button type="submit" form="cal" class="prim">{t('save')}</button>}>
       <form id="cal" onSubmit={save}>
         {own ? <label class="fl">{t('name')}<input class="inp" required maxLength={200} value={c.name} onInput={(e) => setC({ ...c, name: e.currentTarget.value })} /></label> : <p class="sub">{t('ownerIs', live!.owner_email)} · {t(store.role(live!) === 'viewer' ? 'viewer' : 'editor')}</p>}
-        <fieldset class="colors"><legend>{t('color')}</legend>{COLORS.map((x, i) => <button type="button" key={x} class={'c-' + x} aria-pressed={x === color} aria-label={`${t('color')} ${i + 1}`} onClick={() => setColor(x)}>{x === color && <Icon n="check" s={18} w={3} />}</button>)}</fieldset>
+        <fieldset class="colors"><legend>{t('color')}</legend>{COLORS.map((x, i) => <button type="button" key={x} class={'c-' + x} aria-pressed={x === color} aria-label={t('colors').split(',')[i]} title={t('colors').split(',')[i]} onClick={() => setColor(x)}>{x === color && <Icon n="check" s={18} w={3} />}</button>)}</fieldset>
         {own && <><h3>{t('remind')}</h3><p class="sub">{t('remTimed')}</p><Reminders allDay={false} value={c.reminders} onChange={(reminders) => setC({ ...c, reminders })} /><p class="sub">{t('remAll')}</p><Reminders allDay value={c.reminders_all_day} onChange={(reminders_all_day) => setC({ ...c, reminders_all_day })} /></>}
         {live && CLOUD && <Switch on={!s.muted.includes(c.id)} label={t('notifyMe')} onChange={() => void store.setSettings({ muted: flip(s.muted, c.id) })} />}
       </form>
       {live && own && <section><h3>{t('share')}</h3>
         {!CLOUD ? <p class="sub">{t('shareOff')}</p> : <>
-          {members.map((m) => <div class="calrow" key={m.user_id}><span class="grow el">{m.email}</span><select class="inp short" aria-label={m.email} disabled={busy} value={m.role} onChange={(e) => void share(m.email, e.currentTarget.value)}><option value="viewer">{t('viewer')}</option><option value="editor">{t('editor')}</option></select><IconBtn n="x" s={18} label={`${t('remove')}: ${m.email}`} onClick={() => void online(() => supa.from('cal_members').delete().eq('calendar_id', c.id).eq('user_id', m.user_id))} /></div>)}
-          <form class="invite" onSubmit={async (e) => { e.preventDefault(); if (await share(email, role)) setEmail(''); }}><input class="inp grow" type="email" required aria-label={t('email')} placeholder={t('email')} value={email} onInput={(e) => setEmail(e.currentTarget.value)} /><select class="inp short" aria-label={t('share')} value={role} onChange={(e) => setRole(e.currentTarget.value as 'viewer')}><option value="viewer">{t('viewer')}</option><option value="editor">{t('editor')}</option></select><button type="submit" class="prim" disabled={busy}>{t('invite')}</button></form>
+          {members.map((m) => <div class="calrow" key={m.user_id}><span class="grow el">{m.email}</span><Select cls="inp short" label={m.email} disabled={busy} value={m.role} items={roles} onPick={(r) => void share(m.email, r)} /><IconBtn n="x" s={18} label={`${t('remove')}: ${m.email}`} onClick={() => void online(() => supa.from('cal_members').delete().eq('calendar_id', c.id).eq('user_id', m.user_id))} /></div>)}
+          <form class="invite" onSubmit={async (e) => { e.preventDefault(); if (await share(email, role)) setEmail(''); }}><input class="inp grow" type="email" required aria-label={t('email')} placeholder={t('email')} value={email} onInput={(e) => setEmail(e.currentTarget.value)} /><Select cls="inp short" label={t('share')} value={role} items={roles} onPick={(r) => setRole(r as 'viewer')} /><button type="submit" class="prim" disabled={busy}>{t('invite')}</button></form>
           <p class="sub">{t('shareHint')}</p></>}
       </section>}
       {msg && <p class="err" role="alert">{msg}</p>}
@@ -132,13 +134,15 @@ export function SettingsDialog() {
     <Dialog title={t('settings')} onClose={pop}>
       <div class="srow"><span>{t('lang')}</span><Segs label={t('lang')} items={[['de', 'Deutsch'], ['en', 'English']]} value={s.lang} onPick={(lang) => void store.setSettings({ lang }).then(refreshPush)} /></div>
       <div class="srow"><span>{t('look')}</span><Segs label={t('look')} items={[['classic', 'Classic'], ['glass', 'Glass']]} value={s.look} onPick={(look) => void store.setSettings({ look })} /></div>
+      <div class="srow"><span>{t('dark')}</span><Segs label={t('dark')} items={[['auto', t('dAuto')], ['light', t('dOff')], ['dark', t('dOn')]]} value={s.theme} onPick={(theme) => void store.setSettings({ theme })} /></div>
+      <div class="srow"><span>{t('monthDir')}</span><Segs label={t('monthDir')} items={[['y', t('dirY')], ['x', t('dirX')]]} value={s.monthScroll} onPick={(monthScroll) => void store.setSettings({ monthScroll })} /></div>
       <Switch on={s.holidays} label={t('hols')} sub={t('germany')} onChange={(holidays) => void store.setSettings({ holidays })} />
-      {s.holidays && <select class="inp" aria-label={t('hols')} value={s.state} onChange={(e) => void store.setSettings({ state: e.currentTarget.value })}><option value="">{t('nationwide')}</option>{Object.entries(STATES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}
+      {s.holidays && <Select label={t('hols')} value={s.state} items={[{ v: '', l: t('nationwide') }, ...Object.entries(STATES).map(([v, l]) => ({ v, l }))]} onPick={(state) => void store.setSettings({ state })} />}
       <h3>{t('notif')}</h3>
       {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
         : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}
       <h3>{t('impExp')}</h3>
-      <label class="fl">{t('importTo')}<select class="inp" value={into} onChange={(e) => setInto(e.currentTarget.value)}>{store.cals.filter((c) => store.canEdit(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <div class="fl">{t('importTo')}<Select label={t('importTo')} value={into} items={store.cals.filter((c) => store.canEdit(c.id)).map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={setInto} /></div>
       <label class="filebtn">{t('import')}<input type="file" accept=".ics,text/calendar" onChange={(e) => { const x = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void doImport(x); }} /></label>
       <button type="button" class="filebtn" onClick={doExport}>{t('export')}</button>
       {msg && <p class="err" role="alert">{msg}</p>}

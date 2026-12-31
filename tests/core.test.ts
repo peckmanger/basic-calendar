@@ -208,3 +208,22 @@ describe('web push', () => {
     expect(JSON.parse(atob(m[2])).aud).toBe('https://web.push.apple.com');
   });
 });
+
+describe('places and pickers', () => {
+  it('opens the right maps app per device', async () => {
+    const { mapUrl } = await import('../src/lib/places.ts');
+    const ios = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X)';
+    expect(mapUrl('Dom, Köln', 50.94, 6.95, ios)).toBe('https://maps.apple.com/place?coordinate=50.94,6.95&name=Dom%2C%20K%C3%B6ln');
+    expect(mapUrl('Dom', null, null, ios)).toBe('https://maps.apple.com/place?address=Dom');
+    expect(mapUrl('Dom', 1, 2, ios.replace('18_6', '17_2'))).toBe('https://maps.apple.com/?q=Dom&ll=1,2');
+    expect(mapUrl('Dom (Süd)', 1, 2, 'Linux; Android 16')).toBe('geo:1,2?q=1,2(Dom%20%20S%C3%BCd)');
+    expect(mapUrl('Dom', 1, 2, 'Windows NT 10.0')).toContain('google.com/maps');
+  });
+  it('places a coordinate on the map tiles', async () => {
+    const { worldPx, looksLikeAddress } = await import('../src/lib/places.ts');
+    expect(worldPx(0, 0, 0)).toEqual([128, 128]);
+    // Berlin at zoom 10 is in tile 550/335.
+    expect(worldPx(52.52, 13.405, 10).map((x) => Math.floor(x / 256))).toEqual([550, 335]);
+    expect([looksLikeAddress('Hauptstr. 5, Köln'), looksLikeAddress('Büro'), looksLikeAddress('https://meet.example/1')]).toEqual([true, false, false]);
+  });
+});

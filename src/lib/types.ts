@@ -10,7 +10,7 @@ export interface Attachment extends Row { calendar_id: string; event_id: string;
 export interface Member { calendar_id: string; user_id: string; email: string; role: 'viewer' | 'editor' }
 export interface CalSet { id: string; name: string; cals: string[] }
 export interface Settings {
-  lang: 'de' | 'en'; look: 'classic' | 'glass'; holidays: boolean; state: string;
+  lang: 'de' | 'en'; look: 'classic' | 'glass'; theme: 'auto' | 'light' | 'dark'; monthScroll: 'x' | 'y'; holidays: boolean; state: string;
   hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[];
 }
 export interface SettingsRow extends Row { data: Partial<Settings> }
