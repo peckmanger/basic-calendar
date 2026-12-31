@@ -1,6 +1,7 @@
 // Shared by the web app and the reminder function, so both agree on when an event happens.
 // "Wall" times are plain clock times without a zone, held as the UTC milliseconds of that clock reading.
 import * as R from 'rrule';
+import type { Flight, Trip } from './flight.ts';
 import type { Link } from './preview.ts';
 // The package is CommonJS for Node and Deno, and an ES module for the web bundler.
 const ns = R as unknown as Record<string, typeof R>;
@@ -16,6 +17,7 @@ export interface Ev {
   notes: string;
   video_url: string;
   links: Link[];
+  flight: Flight | Trip | null;
   location: string;
   lat: number | null;
   lng: number | null;

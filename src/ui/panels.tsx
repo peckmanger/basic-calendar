@@ -38,6 +38,7 @@ export function CalendarList() {
       {mine.map(row)}
       <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={`box ${holColor()}${s.holidays ? ' on' : ''}`}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button><IconBtn n="dots" s={18} label={`${t('edit')}: ${t('hols')}`} onClick={() => { set({ drawer: false }); push({ k: 'holidays' }); }} /></div>
       {shared.length > 0 && <><div class="sech"><h2>{t('sharedCals')}</h2></div>{shared.map(row)}</>}
+      <button type="button" class="row flbtn" onClick={() => { set({ drawer: false }); push({ k: 'flight', occ: null }); }}><Icon n="plane" /><span class="grow">{t('flAdd')}</span></button>
       <button type="button" class="row setbtn" onClick={() => { set({ drawer: false }); push({ k: 'settings' }); }}><Icon n="sliders" /><span class="grow">{t('settings')}</span></button>
       <SyncLine />
     </div>
