@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { f, t } from '../lib/i18n.ts';
+import { store } from '../lib/store.ts';
+import { sync } from '../lib/sync.ts';
+import { addMonths, dayOf, DAY, HOUR, monday, month1, now, today, weekNo } from '../lib/util.ts';
+import { Auth } from './auth.tsx';
+import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
+import { dragging } from './drag.ts';
+import { Details, Editor, ScopeDialog } from './event.tsx';
+import { CalendarDialog, CalendarList, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
+import { Grid, MiniMonth, Month, Year } from './views.tsx';
+
+function go(n: number) {
+  const v = ui.view;
+  set({ date: v === 'month' ? addMonths(ui.date, n) : v === 'year' ? addMonths(ui.date, n * 12) : ui.date + n * SPAN[v] * DAY });
+}
+const newEv = () => { const h = Math.min(22, Math.ceil((now() - today()) / HOUR)) * HOUR; push({ k: 'editor', occ: null, draft: { start: ui.date + h, end: ui.date + h + HOUR, allDay: false } }); };
+
+export function App() {
+  useStore();
+  const [, tick] = useState(0), wide = useMedia('(min-width: 900px)'), s = store.settings;
+  useEffect(() => onUi(() => tick((x) => x + 1)), []);
+  useEffect(() => { document.documentElement.lang = s.lang; document.documentElement.dataset.look = s.look; document.title = t('app'); }, [s.lang, s.look]);
+  if (!store.ready || !sync.checked && !sync.showApp) return <div class="boot"><Logo s={64} /></div>;
+  if (!sync.showApp) return <Auth />;
+  return <Main wide={wide} glass={s.look === 'glass'} />;
+}
+
+function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
+  let view = ui.view;
+  if (wide && (view === 'd3' || view === 'd2')) view = 'week';
+  if (!wide && view === 'week') view = 'd3';
+  if (view !== ui.view) ui.view = view;
+  const date = ui.date, swipe = useRef<[number, number] | null>(null);
+  const views: [View, string][] = wide ? [['year', t('year')], ['month', t('month')], ['week', t('week')], ['day', t('day')]] : [['year', t('year')], ['month', t('month')], ['d3', t('d3')], ['d2', t('d2')], ['day', t('day')]];
+  const mon = f(date, { month: 'long' }), yr = String(new Date(date).getUTCFullYear()), same = yr === String(new Date(now()).getUTCFullYear());
+  const segs = <Segs label={t('cals')} items={views} value={view} onPick={(v) => set({ view: v })} />;
+  const isNow = view === 'month' ? month1(date) === month1(today()) : view === 'year' ? same : date === today();
+  const toToday = () => set({ date: today() });
+  const key = view === 'month' ? month1(date) : view === 'year' ? yr : view === 'week' ? monday(date) : date;
+  return (
+    <div class={'app' + (wide ? ' wide' : ' phone')}>
+      {wide ? (
+        <header class="top">
+          <IconBtn n="menu" s={24} label={t('menu')} onClick={() => set({ side: !ui.side })} /><Logo /><span class="brand">{t('app')}</span>
+          <button type="button" class="outl" onClick={toToday}>{t('today')}</button><IconBtn n="l" label={t('prev')} onClick={() => go(-1)} /><IconBtn n="r" label={t('next')} onClick={() => go(1)} />
+          <h1>{view === 'year' ? yr : view === 'day' ? f(date, { day: 'numeric', month: 'long', year: 'numeric' }) : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}
+          <button type="button" class="sfield" onClick={() => push({ k: 'search' })}><Icon n="search" s={20} />{t('search')}</button>{segs}
+        </header>
+      ) : (
+        <>
+          <header class="top">
+            {!glass && <IconBtn n="menu" s={24} label={t('cals')} onClick={() => set({ drawer: true })} />}
+            <h1><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : mon}{!(same || view === 'year') || glass && view !== 'year' ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
+            <div class="tbtns"><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
+              <button type="button" class={'ib tod' + (isNow ? '' : ' away')} aria-label={t('today')} onClick={toToday}><i>{new Date(today()).getUTCDate()}</i></button></div>
+          </header>
+          {!glass && <div class="vbar">{segs}</div>}
+        </>
+      )}
+      <div class="body">
+        {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => set({ date: d })} /><CalendarList /></aside>}
+        <main key={view + key} class={'v-' + view} onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }} onTouchMove={() => { if (dragging) swipe.current = null; }}
+          onTouchEnd={(e) => { const a = swipe.current; swipe.current = null; if (!a || dragging || wide) return; const x = e.changedTouches[0].clientX - a[0], y = e.changedTouches[0].clientY - a[1]; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 1.8) { if (e.cancelable) e.preventDefault(); go(x < 0 ? 1 : -1); } }}>
+          {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <Grid date={date} n={SPAN[view]} wide={wide} />}
+        </main>
+      </div>
+      {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
+      {!wide && ui.drawer && <Drawer />}
+      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      <Bars />
+    </div>
+  );
+}
+function Drawer() {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
+  return <dialog ref={ref} class="drawer" aria-label={t('cals')} onCancel={(e) => { e.preventDefault(); set({ drawer: false }); }} onPointerDown={(e) => { if (e.target === ref.current) set({ drawer: false }); }}><div class="dr-in"><header class="dlg-h"><h2>{t('app')}</h2><IconBtn n="x" label={t('close')} onClick={() => set({ drawer: false })} /></header><CalendarList /></div></dialog>;
+}
+/** Undo and paste bars sit in the top layer, above open dialogs. */
+function Bars() {
+  const { snack: s, clip } = ui, ref = useRef<HTMLDivElement>(null);
+  const on = !!(s || clip);
+  useEffect(() => { const el = ref.current; if (!el?.showPopover) return; if (el.matches(':popover-open')) el.hidePopover(); if (on) el.showPopover(); }, [on, s?.id, ui.panels.length]);
+  return (
+    <div class="bars" ref={ref} popover="manual" role="status">
+      {clip && <div class="bar2"><span class="grow"><b>{t('copied', clip.ev.title || t('untitled'))}</b><br />{t('pasteHint')}</span><button type="button" onClick={() => set({ clip: null })}>{t('done')}</button></div>}
+      {s && <div class="bar2"><span class="grow">{s.text}</span>{s.undo && <button type="button" onClick={() => void undo()}>{t('undo')}</button>}{s.action && <button type="button" onClick={s.action.run}>{s.action.label}</button>}<button type="button" class="ib" aria-label={t('close')} onClick={() => set({ snack: null })}><Icon n="x" s={18} /></button></div>}
+    </div>
+  );
+}
+export { dayOf };

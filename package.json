@@ -1,0 +1,27 @@
+{
+  "name": "basic-calendar",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "TZ=Europe/Berlin vitest run"
+  },
+  "dependencies": {
+    "@fontsource-variable/roboto": "^6.0.1",
+    "@supabase/supabase-js": "^2.121.0",
+    "idb": "^8.0.4",
+    "preact": "^11.3.0",
+    "rrule": "^2.8.1"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.6",
+    "@types/node": "^26.6.12",
+    "deno": "^2.9.10",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
