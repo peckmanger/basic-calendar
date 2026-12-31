@@ -2,13 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fDay, f, fTime, t } from '../lib/i18n.ts';
 import { knownPlaces, mapTarget, mapUrl, type Place, placeText, searchPlaces } from '../lib/places.ts';
 import { quickAdd } from '../lib/quickadd.ts';
-import { describe, type Freq, isLast, nthOf, parseRule, type Rule, ruleText, WD } from '../lib/rule.ts';
+import { describe, type Freq, isLast, nthOf, parseRule, type Rule, ruleText, shiftRule, WD } from '../lib/rule.ts';
 import { editEvent, newEvent, type Item, type Patch } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
-import { DAY, dayOf, fromYmd, hashId, HOUR, now, wd, ymd } from '../lib/util.ts';
+import { DAY, dayOf, fromYmd, hashId, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
 import { Dialog, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
+import { convert } from '../../supabase/functions/_shared/recurrence.ts';
+import { type Link, LINKS_MAX, makeLink } from '../lib/links.ts';
+import { readCall } from '../lib/video.ts';
+import { zoneName } from '../lib/zones.ts';
+import { CallCard, CallField, LinkCards, LinksField } from './links.tsx';
+import { away, OtherTimes } from './zones.tsx';
 import { MapPreview } from './map.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope } from './state.ts';
@@ -46,13 +52,15 @@ export function Details({ occ }: { occ: Occ }) {
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
       {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push({ k: 'editor', occ })} />}
     </span>}>
-      <div class={'dt ' + colorOf(occ)}><i class="sq" /><div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <div class={'dt ' + colorOf(occ)}><i class="sq" /><div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
-      <MapPreview location={e.location} lat={e.lat} lng={e.lng} />
+      <MapPreview location={e.location} lat={e.lat} lng={e.lng} cls={colorOf(occ)} />
+      <LinkCards links={e.links} />
       {e.notes && <div class="row top"><Icon n="notes" /><p class="grow pre">{e.notes}</p></div>}
       {rem.length > 0 && <div class="row"><Icon n="bell" /><span class="grow">{rem.map((m) => remText(m, occ.allDay)).join(', ')}</span></div>}
       {files.length > 0 && <div class="row top"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
-      <div class="row"><Icon n="clock" /><span class="grow">{cal?.name}{!edit && <small>{t('readOnly')}</small>}</span></div>
+      <div class="row"><Icon n="clock" /><span class="grow">{cal?.name}{cal && store.shared(cal) && <small>{t('ownerIs', cal.owner_email)}</small>}{!edit && <small>{t('readOnly')}</small>}</span></div>
     </Dialog>
   );
 }
@@ -114,13 +122,15 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const editable = store.cals.filter((c) => store.canEdit(c.id)), src = occ?.ev, master = occ?.masterId ? store.events.get(occ.masterId) : null;
   const last = localStorage.getItem('basic-calendar:cal');
   const usual = (editable.find((c) => c.id === last && !store.settings.hidden.includes(c.id)) ?? editable.find((c) => c.id === hashId(store.user + 'private')) ?? editable.find((c) => !store.settings.hidden.includes(c.id)) ?? editable[0])?.id ?? '';
+  // Weekdays of a rule count in the event's own zone; on screen they follow the zone in use.
+  const toShown = (r: string | null) => (r && occ && !occ.allDay ? shiftRule(r, convert(occ.start, zone(), src!.tz), occ.start) : r);
   const init = useMemo(() => {
     const base = Math.ceil(now() / HOUR) * HOUR, d = draft ?? { start: ui.date + (base - dayOf(base)), end: ui.date + (base - dayOf(base)) + HOUR, allDay: false };
     return occ
-      ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, cal: src!.calendar_id, rrule: master?.rrule ?? src!.rrule, rem: src!.reminders }
-      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', cal: '', rrule: null as string | null, rem: null as number[] | null };
+      ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
+      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', links: [] as Link[], cal: '', rrule: null as string | null, rem: null as number[] | null };
   }, []);
-  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState('');
+  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), linkText = useRef('');
   const up = (p: Partial<typeof init>) => { setErr(''); setS((x) => ({ ...x, ...p })); };
   const byHand = (p: Partial<typeof init>) => { setAuto(false); if (q && auto) p = { title: q.title, ...p }; up(p); };
   const q = useMemo(() => (auto && raw.title ? quickAdd(raw.title, now(), dayOf(init.start)) : null), [auto, raw.title]);
@@ -136,10 +146,15 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const save = () => {
     if (v.end < v.start) { setErr(t('endBefore')); return; }
     if (!v.cal) return;
+    // A link still standing in its field counts too, and a call link in the wrong field finds its place.
+    const typed = linkText.current ? makeLink(linkText.current) : null;
+    let links = typed && !v.links.some((l) => l.url === typed.url) ? [...v.links, typed].slice(0, LINKS_MAX) : v.links, video = readCall(v.video)?.url ?? '';
+    const call = video ? undefined : links.find((l) => !(occ && init.links.includes(l)) && readCall(l.url)?.service && readCall(l.url)?.id);
+    if (call) { video = call.url; links = links.filter((l) => l !== call); }
     localStorage.setItem('basic-calendar:cal', v.cal);
     const attach = (id: string, c: string): Item[] => [...files.filter((a) => !('event_id' in a)).map((a) => ({ table: 'attachments' as const, after: { ...a, event_id: id, calendar_id: c } })), ...removed.map((a) => ({ table: 'attachments' as const, after: { ...store.attachments.get(a.id)!, deleted: true } }))];
     if (!occ) {
-      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
+      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
       const hid = store.settings.hidden;
       if (hid.includes(v.cal)) void store.setSettings({ hidden: hid.filter((x) => x !== v.cal) });
       closeAll();
@@ -152,7 +167,9 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     if (v.notes !== o.notes) p.notes = v.notes;
     if (v.loc.location !== o.loc.location || v.loc.lat !== o.loc.lat) Object.assign(p, v.loc);
     if (v.cal !== o.cal) p.calendar_id = v.cal;
-    if (v.rrule !== o.rrule) p.rrule = v.rrule;
+    if (v.rrule !== o.rrule) p.rrule = v.rrule && !v.allDay && !occ.allDay ? shiftRule(v.rrule, v.start, convert(v.start, zone(), src!.tz)) : v.rrule;
+    if (video !== o.video) p.video_url = video;
+    if (links !== o.links) p.links = links;
     if (JSON.stringify(v.rem) !== JSON.stringify(o.rem)) p.reminders = v.rem;
     if (v.allDay !== o.allDay) p.all_day = v.allDay;
     if (v.start !== o.start || v.end !== o.end) { p.start = v.start; p.end = v.end; }
@@ -181,12 +198,15 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
         <Switch on={v.allDay} label={t('allDay')} onChange={setAll} />
         <div class="line dates"><span>{t('starts')}</span>{dateIn(v.start, (d) => setStart(d + (v.start - dayOf(v.start))), t('starts'))}{!v.allDay && timeIn(v.start, setStart, t('starts'))}</div>
         <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), dayOf(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
+        {!v.allDay && away() && <p class="znote"><Icon n="globe" s={16} /><span>{t('zNote', zoneName(zone()))} <OtherTimes start={v.start} end={v.end} /></span></p>}
         {err && <p class="err" role="alert">{err}</p>}
         <div class="fr"><Icon n="repeat" /><div class="grow"><RepeatEditor value={v.rrule} start={v.start} onChange={(r) => byHand({ start: v.start, end: v.end, allDay: v.allDay, loc: v.loc, rrule: r })} /></div></div>
-        <div class="fr"><Icon n="pin" /><div class="grow"><LocationField value={v.loc} onChange={(loc) => up({ loc })} /><MapPreview {...v.loc} /></div></div>
+        <div class="fr"><Icon n="pin" /><div class="grow"><LocationField value={v.loc} onChange={(loc) => up({ loc })} /><MapPreview {...v.loc} cls={'c-' + (cal ? store.color(cal) : 'blue')} /></div></div>
+        <div class="fr"><Icon n="video" /><div class="grow"><CallField value={s.video} onChange={(video) => up({ video })} /></div></div>
         <div class="fr"><i class={'sq c-' + (cal ? store.color(cal) : 'blue')} /><Select cls="inp grow" label={t('cal')} value={v.cal} items={editable.map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={(x) => up({ cal: x })} /></div>
         <div class="fr"><Icon n="bell" /><div class="grow"><Reminders value={rem} allDay={v.allDay} onChange={(r) => up({ rem: r })} />{v.rem && <button type="button" class="link" onClick={() => up({ rem: null })}>{t('remDefault')}</button>}</div></div>
         <div class="fr"><Icon n="notes" /><textarea class="inp grow" rows={3} aria-label={t('notes')} placeholder={t('notes')} value={s.notes} maxLength={20000} onInput={(e) => up({ notes: e.currentTarget.value })} /></div>
+        <div class="fr"><Icon n="link" /><div class="grow"><LinksField value={s.links} onChange={(fn) => setS((x) => ({ ...x, links: fn(x.links) }))} onText={(x) => { linkText.current = x; }} /></div></div>
         <div class="fr"><Icon n="clip" /><div class="grow">
           {files.map((a) => <FileRow key={a.id} a={a} onRemove={() => { setFiles(files.filter((x) => x !== a)); if ('event_id' in a) setRemoved([...removed, a]); }} />)}
           <label class="filebtn">{t('addFile')}<input type="file" multiple onChange={async (e) => { const el = e.currentTarget, n = await takeFiles([...(el.files ?? [])]); el.value = ''; setFiles((x) => [...x, ...n]); }} /></label></div></div>

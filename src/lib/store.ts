@@ -3,12 +3,13 @@ import { deleteDB, type IDBPDatabase, openDB } from 'idb';
 import { expand, type Occ } from '../../supabase/functions/_shared/recurrence.ts';
 import { setLang, t } from './i18n.ts';
 import type { Attachment, Calendar, Ev, Member, Settings, SettingsRow, Table, Tables } from './types.ts';
-import { hashId, TZ, uid } from './util.ts';
+import { zoneAt } from '../../supabase/functions/_shared/zone.ts';
+import { deviceZone, hashId, setZone, uid, zone } from './util.ts';
 
 const DB = 'basic-calendar';
 export const LOCAL_USER = 'local';
 export const COLORS = ['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'sky', 'cyan', 'teal', 'mint', 'lime', 'olive', 'amber', 'coral', 'crimson', 'pink', 'magenta', 'lavender', 'indigo', 'navy', 'brown', 'sand', 'grey', 'graphite'];
-const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', hidden: [], muted: [], colors: {}, sets: [] };
+const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [] };
 
 export interface FileRec { path: string; blob: Blob; uploaded: boolean }
 export interface Change { table: Table; before: Row1 | null; after: Row1 }
@@ -52,13 +53,13 @@ class Store {
       this.db.getAll('calendars'), this.db.getAll('events'), this.db.getAll('attachments'), this.db.getAll('settings'), this.db.get('meta', 'members'),
       this.db.getAllKeys('dirty'), this.db.getAll('dirty'), this.db.get('meta', 'user'), this.db.get('meta', 'email')]);
     const map = <T extends { id: string }>(x: T[]) => new Map(x.map((r) => [r.id, r]));
-    this.calendars = map(c); this.events = map(e); this.attachments = map(a); this.settingsRows = map(s);
+    this.calendars = map(c); this.events = map(e.map((x) => ({ ...x, video_url: x.video_url ?? '', links: x.links ?? [] }))); this.attachments = map(a); this.settingsRows = map(s);
     this.members = m ?? []; this.user = u ?? LOCAL_USER; this.email = em ?? '';
     this.dirty = new Map(dk.map((k, i) => [k as string, dv[i]]));
     this.emit();
   }
   subscribe(fn: () => void) { this.subs.add(fn); return () => { this.subs.delete(fn); }; }
-  emit() { this.version++; this.occ.clear(); setLang(this.settings.lang); for (const s of this.subs) s(); }
+  emit() { this.version++; this.occ.clear(); setLang(this.settings.lang); if (!this.held) setZone(this.zone); for (const s of this.subs) s(); }
 
   private map(tb: Table): Map<string, Row1> { return (tb === 'settings' ? this.settingsRows : this[tb]) as Map<string, Row1>; }
   get(tb: Table, id: string) { return this.map(tb).get(id); }
@@ -71,6 +72,15 @@ class Store {
     return this.put('settings', [{ id: this.settingsId, data: { ...old, ...p }, edited_at: '', deleted: false }]);
   }
 
+  /** The person's standard zone. */
+  get home() { return this.settings.tzHome || deviceZone(); }
+  /** The zone in use now, which goes back to the standard one on the chosen day. */
+  get zone() { const s = this.settings; return zoneAt({ ...s, tzHome: this.home }, Date.now()) ?? this.home; }
+  /** Called now and then, as the zone can change with the date or when the device travels. */
+  checkZone() { if (!this.held && this.zone !== zone()) this.emit(); }
+  private held = false;
+  holdZone(on: boolean) { if (this.held === on) return; this.held = on; this.checkZone(); }
+
   // ---- reading
   role(c: Calendar): 'owner' | 'editor' | 'viewer' {
     if (this.user === LOCAL_USER || c.owner === this.user) return 'owner';
@@ -80,6 +90,7 @@ class Store {
   get cals(): Calendar[] {
     return [...this.calendars.values()].filter((c) => !c.deleted).sort((a, b) => +(this.role(a) !== 'owner') - +(this.role(b) !== 'owner') || a.name.localeCompare(b.name));
   }
+  shared(c: Calendar) { return this.user !== LOCAL_USER && c.owner !== this.user; }
   color(c: Calendar) { return this.settings.colors[c.id] ?? c.color; }
   private live(all: boolean): Ev[] {
     const hidden = new Set(this.settings.hidden), ok = new Set(this.cals.filter((c) => all || !hidden.has(c.id)).map((c) => c.id));
@@ -88,7 +99,7 @@ class Store {
   occurrences(from: number, to: number, all = false): Occ[] {
     const k = `${from}|${to}|${all}`;
     let o = this.occ.get(k);
-    if (!o) this.occ.set(k, (o = expand(this.live(all), from, to, TZ)));
+    if (!o) this.occ.set(k, (o = expand(this.live(all), from, to, zone())));
     return o;
   }
   /** Attachments belong to the whole series, also when looking at one changed occurrence. */

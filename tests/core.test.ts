@@ -8,7 +8,7 @@ import { quickAdd } from '../src/lib/quickadd.ts';
 import { fitRule, parseRule, ruleText, shiftRule } from '../src/lib/rule.ts';
 import { deleteEvent, editEvent, type Item, newEvent, pasteEvent, type Patch, type Scope } from '../src/lib/series.ts';
 import type { Attachment, Calendar } from '../src/lib/types.ts';
-import { TZ, uid, weekNo } from '../src/lib/util.ts';
+import { setZone, uid, weekNo, zone } from '../src/lib/util.ts';
 
 const C = '11111111-1111-4111-8111-111111111111', C2 = '22222222-2222-4222-8222-222222222222';
 const mk = (start: string, end: string, p: Partial<Ev> = {}): Ev => ({ ...newEvent({ calendar_id: C, title: 'T', start: toMs(start + ':00'), end: toMs(end + ':00') }), tz: 'Europe/Berlin', ...p });
@@ -18,7 +18,7 @@ class Src {
   overrides(id: string) { return [...this.events.values()].filter((e) => e.master_id === id && !e.deleted); }
   files(e: Ev) { return this.atts.filter((a) => !a.deleted && (a.event_id === e.id || a.event_id === e.master_id)); }
   apply(i: Item[]) { for (const x of i) if (x.table === 'events') this.events.set(x.after.id, x.after); else if (x.table === 'attachments') this.atts.push(x.after); }
-  occ(from = '2027-01-01', to = '2027-03-01') { return expand(this.events.values(), toMs(from + 'T00:00:00'), toMs(to + 'T00:00:00'), TZ); }
+  occ(from = '2027-01-01', to = '2027-03-01') { return expand(this.events.values(), toMs(from + 'T00:00:00'), toMs(to + 'T00:00:00'), zone()); }
   at(day: string) { return this.occ().find((o) => toWall(o.start).startsWith(day))!; }
   list(from?: string, to?: string) { return this.occ(from, to).map((o) => toWall(o.start).slice(5, 16)); }
   edit(day: string, p: Patch, s: Scope) { this.apply(editEvent(this, this.at(day), p, s)); }
@@ -26,7 +26,7 @@ class Src {
 const ms = (s: string) => toMs(s + ':00');
 const weekly = (p: Partial<Ev> = {}) => mk('2027-01-04T10:00', '2027-01-04T11:00', { rrule: 'FREQ=WEEKLY;BYDAY=MO', ...p });
 
-it('runs in the zone the expectations assume', () => expect(TZ).toBe('Europe/Berlin'));
+it('runs in the zone the expectations assume', () => expect(zone()).toBe('Europe/Berlin'));
 
 describe('time zones', () => {
   it('keeps the clock time across the change to summer time', () => {
@@ -225,5 +225,76 @@ describe('places and pickers', () => {
     // Berlin at zoom 10 is in tile 550/335.
     expect(worldPx(52.52, 13.405, 10).map((x) => Math.floor(x / 256))).toEqual([550, 335]);
     expect([looksLikeAddress('Hauptstr. 5, Köln'), looksLikeAddress('Büro'), looksLikeAddress('https://meet.example/1')]).toEqual([true, false, false]);
+  });
+});
+
+describe('time zones', () => {
+  it('goes back to the standard zone on the chosen day, by the clock of the zone in use', async () => {
+    const { zoneAt } = await import('../supabase/functions/_shared/zone.ts');
+    const z = { tzHome: 'Europe/Berlin', tzNow: 'Asia/Tokyo', tzUntil: '2027-01-12' };
+    expect(zoneAt(z, Date.parse('2027-01-11T14:59:00Z'))).toBe('Asia/Tokyo');
+    expect(zoneAt(z, Date.parse('2027-01-11T15:01:00Z'))).toBe('Europe/Berlin');
+    expect(zoneAt({ ...z, tzUntil: '' }, Date.parse('2030-01-01T00:00:00Z'))).toBe('Asia/Tokyo');
+    expect(zoneAt({}, 0)).toBeNull();
+  });
+  it('makes and moves events in the zone in use', () => {
+    setZone('Asia/Tokyo');
+    try {
+      const n = newEvent({ calendar_id: C, start: ms('2027-01-05T09:00'), end: ms('2027-01-05T10:00') });
+      expect([n.tz, n.start_local]).toEqual(['Asia/Tokyo', '2027-01-05T09:00:00']);
+      const s = new Src(mk('2027-01-04T10:00', '2027-01-04T11:00', { tz: 'Europe/Berlin' }));
+      expect(s.list()).toEqual(['01-04T18:00']);
+      s.edit('2027-01-04', { start: ms('2027-01-04T20:00'), end: ms('2027-01-04T21:00') }, 'all');
+      expect([...s.events.values()][0].start_local).toBe('2027-01-04T12:00:00');
+    } finally { setZone('Europe/Berlin'); }
+  });
+  it('finds zones by city, country and German name', async () => {
+    const { searchZones, diffText } = await import('../src/lib/zones.ts');
+    expect(searchZones('tokio')[0]).toBe('Asia/Tokyo');
+    expect(searchZones('san fran')[0]).toBe('America/Los_Angeles');
+    expect(searchZones('bali')[0]).toBe('Asia/Makassar');
+    expect(diffText('Asia/Tokyo', 'Europe/Berlin', Date.UTC(2027, 0, 1))).toBe('+8 Std.');
+    expect(diffText('Asia/Kathmandu', 'Europe/Berlin', Date.UTC(2027, 0, 1))).toBe('+4,75 Std.');
+  });
+  it('names the time in the zone of the person who is reminded', async () => {
+    const { inZone, message } = await import('../supabase/functions/_shared/due.ts');
+    const utc = Date.parse('2027-01-04T09:00:00Z'), d = { key: 'k', user: 'u', ev: mk('2027-01-04T10:00', '2027-01-04T11:00'), calendar: 'c', start: ms('2027-01-04T10:00'), utc, minutes: 15 };
+    expect(message(inZone(d, 'Asia/Tokyo'), 'de', utc - 9e5).body).toBe('Heute, 18:00 Uhr');
+    expect(message(inZone(d, null), 'de', utc - 9e5).body).toBe('Heute, 10:00 Uhr');
+  });
+});
+
+describe('calls and links', () => {
+  it('finds the call in an invitation and refuses unsafe addresses', async () => {
+    const { findCall, readCall } = await import('../src/lib/video.ts');
+    const c = findCall('Hi, see https://example.com/agenda first.\nJoin Zoom: https://us02web.zoom.us/j/81234567890?pwd=abc.\nID 812 3456 7890');
+    expect([c?.service, c?.id, c?.url]).toEqual(['Zoom', '812 3456 7890', 'https://us02web.zoom.us/j/81234567890?pwd=abc']);
+    expect(readCall('meet.google.com/abc-defg-hij')?.id).toBe('abc-defg-hij');
+    for (const x of ['javascript:alert(1)', 'data:text/html,x', 'https://user:pw@zoom.us/j/1', 'hallo', 'https://localhost/x', '']) expect(readCall(x)).toBeNull();
+    expect(readCall('https://zoom.us.evil.example/j/81234567890')?.service).toBe('');
+  });
+  it('carries both through .ics', () => {
+    const l = { url: 'https://example.com/a?b=1', title: 'x', text: '', image: '', icon: '' };
+    const e = mk('2027-01-04T10:00', '2027-01-04T11:00', { video_url: 'https://zoom.us/j/81234567890', links: [l, { ...l, url: 'https://example.org/' }] });
+    const back = importIcs(exportIcs([e], [{ id: C, name: 'P', reminders: [], reminders_all_day: [] } as never]), C).events[0];
+    expect(back.video_url).toBe(e.video_url);
+    expect(back.links.map((x) => x.url)).toEqual(['https://example.com/a?b=1', 'https://example.org/']);
+  });
+  it('reads a page and keeps only safe pictures', async () => {
+    const { readPage } = await import('../supabase/functions/_shared/preview.ts');
+    const p = readPage(`<head><title>Fallback</title><meta content="K&auml;se &amp; Brot" property='og:title'><meta property="og:image" content="/a.jpg"><meta name=description content="Kurz"><link rel="shortcut icon" href="f.ico"><link rel="apple-touch-icon" href="/big.png"></head>`, 'https://site.example/x/y');
+    expect(p).toEqual({ url: 'https://site.example/x/y', title: 'Käse & Brot', text: 'Kurz', image: 'https://site.example/a.jpg', icon: 'https://site.example/big.png' });
+    expect(readPage('<meta property="og:image" content="javascript:alert(1)">', 'https://a.example/').image).toBe('');
+  });
+  it('never reaches into private networks, also not after a redirect', async () => {
+    const { mayFetch, preview, privateIp } = await import('../supabase/functions/_shared/preview.ts');
+    for (const ip of ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', 'fe80::1', '::ffff:10.0.0.1', '::ffff:a00:1', '0.0.0.0']) expect(privateIp(ip), ip).toBe(true);
+    for (const ip of ['93.184.216.34', '2606:2800:220:1::1']) expect(privateIp(ip), ip).toBe(false);
+    for (const u of ['http://169.254.169.254/', 'http://2130706433/', 'https://[::1]/', 'https://x.internal/', 'https://a.example:8080/', 'ftp://a.example/']) expect(mayFetch(new URL(u)), u).toBe(false);
+    const seen: string[] = [], get = (async (u: string) => { seen.push(u); return u.includes('start') ? new Response(null, { status: 302, headers: { location: 'https://inside.example/' } }) : new Response('<title>secret</title>', { headers: { 'content-type': 'text/html' } }); }) as unknown as typeof fetch;
+    const res = async (h: string) => [h === 'inside.example' ? '10.0.0.5' : '93.184.216.34'];
+    expect(await preview('https://start.example/', res, get)).toBeNull();
+    expect(seen).toEqual(['https://start.example/']);
+    expect((await preview('https://ok.example/', res, get))?.title).toBe('secret');
   });
 });

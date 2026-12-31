@@ -4,7 +4,7 @@ You need the GitHub repository and one Supabase project. Everything the calendar
 
 ## 1. Create the tables
 
-In Supabase, open **SQL Editor**, paste all of [`01_calendar.sql`](../supabase/migrations/01_calendar.sql) and run it once.
+In Supabase, open **SQL Editor**, paste all of [`01_calendar.sql`](../supabase/migrations/01_calendar.sql) and run it once. Then do the same with [`03_links_and_time_zone.sql`](../supabase/migrations/03_links_and_time_zone.sql). `02` follows in step 5.
 
 ## 2. Sign-in settings
 
@@ -34,14 +34,15 @@ These values end up in the public web page. That is how they are meant to be use
 
 Then open **Settings > Pages** and choose **GitHub Actions** as the source. Every change to `main` now tests and publishes the app. To publish again after changing a variable, open **Actions > Test and publish > Run workflow**.
 
-## 5. Reminders
+## 5. Reminders and link previews
 
-1. Deploy the function, with the [Supabase CLI](https://supabase.com/docs/guides/cli):
+1. Deploy the two functions, with the [Supabase CLI](https://supabase.com/docs/guides/cli):
    ```
    npx supabase login
    npx supabase functions deploy cal-reminders --project-ref YOUR-PROJECT --no-verify-jwt
+   npx supabase functions deploy cal-preview --project-ref YOUR-PROJECT --no-verify-jwt
    ```
-   The function checks its own secret, which the database made in step 1, so there is nothing to copy.
+   `cal-reminders` checks its own secret, which the database made in step 1, so there is nothing to copy. `cal-preview` reads the title and picture of web pages for links on events, and only answers signed-in people.
 2. Open [`02_reminders.sql`](../supabase/migrations/02_reminders.sql), put your project address into the last line, and run it in the SQL Editor.
 3. Wait a minute, then turn notifications on in the app under **Einstellungen**, once per device.
 

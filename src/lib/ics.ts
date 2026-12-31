@@ -1,7 +1,8 @@
 import { convert, utcToWall, wallToUtc } from '../../supabase/functions/_shared/recurrence.ts';
+import { findCall, readCall } from './video.ts';
 import { WD } from './rule.ts';
 import type { Calendar, Ev } from './types.ts';
-import { DAY, dayOf, hashId, MIN, toMs, toWall, TZ, wd } from './util.ts';
+import { DAY, dayOf, hashId, MIN, toMs, toWall, zone, wd } from './util.ts';
 
 const esc = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
 const unesc = (s: string) => s.replace(/\\([\\;,nN])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c));
@@ -54,6 +55,9 @@ export function exportIcs(events: Ev[], cals: Calendar[]): string {
     if (e.location) lines.push('LOCATION:' + esc(e.location));
     if (e.lat !== null && e.lng !== null) lines.push(`GEO:${e.lat};${e.lng}`);
     if (e.notes) lines.push('DESCRIPTION:' + esc(e.notes));
+    const call = readCall(e.video_url);
+    if (call) lines.push('CONFERENCE;VALUE=URI;FEATURE=VIDEO:' + call.url);
+    e.links.forEach((l, i) => lines.push((i ? 'ATTACH:' : 'URL:') + l.url));
     lines.push('CATEGORIES:' + esc(cal.name));
     for (const m of e.reminders ?? (e.all_day ? cal.reminders_all_day : cal.reminders)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title || 'Termin'), `TRIGGER:${m > 0 ? '-' : ''}PT${Math.abs(m)}M`, 'END:VALARM');
     lines.push('END:VEVENT');
@@ -63,10 +67,10 @@ export function exportIcs(events: Ev[], cals: Calendar[]): string {
 }
 
 const WIN: Record<string, string> = { 'W. Europe Standard Time': 'Europe/Berlin', 'Central Europe Standard Time': 'Europe/Budapest', 'Romance Standard Time': 'Europe/Paris', 'Central European Standard Time': 'Europe/Warsaw', 'GMT Standard Time': 'Europe/London', 'GTB Standard Time': 'Europe/Bucharest', 'FLE Standard Time': 'Europe/Kiev', 'Russian Standard Time': 'Europe/Moscow', 'Turkey Standard Time': 'Europe/Istanbul', 'Eastern Standard Time': 'America/New_York', 'Central Standard Time': 'America/Chicago', 'Mountain Standard Time': 'America/Denver', 'Pacific Standard Time': 'America/Los_Angeles', 'Tokyo Standard Time': 'Asia/Tokyo', 'China Standard Time': 'Asia/Shanghai', 'India Standard Time': 'Asia/Kolkata' };
-function zone(id: string | undefined): string {
-  if (!id) return TZ;
+function zoneOf(id: string | undefined): string {
+  if (!id) return zone();
   for (const z of [id, WIN[id], id.split('/').slice(-2).join('/')]) if (z) try { new Intl.DateTimeFormat('en', { timeZone: z }); return z; } catch { /* next */ }
-  return TZ;
+  return zone();
 }
 interface Prop { name: string; params: Record<string, string>; value: string }
 function prop(line: string): Prop | null {
@@ -80,9 +84,9 @@ function when(p: Prop): { wall: number; allDay: boolean; tz: string } | null {
   const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/.exec(p.value.trim());
   if (!m) return null;
   const wall = Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
-  if (!m[4]) return { wall, allDay: true, tz: TZ };
-  if (m[7]) return { wall: utcToWall(wall, TZ), allDay: false, tz: TZ };
-  return { wall, allDay: false, tz: zone(p.params.TZID) };
+  if (!m[4]) return { wall, allDay: true, tz: zone() };
+  if (m[7]) return { wall: utcToWall(wall, zone()), allDay: false, tz: zone() };
+  return { wall, allDay: false, tz: zoneOf(p.params.TZID) };
 }
 const dur = (s: string) => { const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(s.trim()); return m ? (m[1] === '-' ? -1 : 1) * ((+(m[2] ?? 0) * 7 + +(m[3] ?? 0)) * DAY + +(m[4] ?? 0) * 60 * MIN + +(m[5] ?? 0) * MIN + +(m[6] ?? 0) * 1000) : null; };
 
@@ -106,13 +110,14 @@ export function importIcs(text: string, calendar: string): { events: Ev[]; skipp
     if (rrule) rrule = rrule.replace(/UNTIL=([^;]+)/, (_, v) => {
       const u = when({ name: '', params: {}, value: v });
       if (!u) return 'UNTIL=' + v;
-      const w = u.allDay ? u.wall + DAY - 1000 : /Z$/.test(v) ? convert(u.wall, TZ, s.tz) : u.wall;
+      const w = u.allDay ? u.wall + DAY - 1000 : /Z$/.test(v) ? convert(u.wall, zone(), s.tz) : u.wall;
       return 'UNTIL=' + cd(toWall(w)) + 'Z';
     });
     const rem = alarms.filter((p) => p.name === 'TRIGGER' && p.params.RELATED !== 'END').map((p) => dur(p.value)).filter((x) => x !== null).map((x) => Math.round(-x / MIN));
     const geo = one('GEO')?.value.split(/[;,]/).map(Number);
     const txt = (n: string, max: number) => unesc(one(n)?.value ?? '').slice(0, max);
-    return { id: orig ? hashId(master + '|' + orig) : master, calendar_id: calendar, title: txt('SUMMARY', 1000), notes: txt('DESCRIPTION', 20000), location: txt('LOCATION', 1000), lat: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[0] : null, lng: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[1] : null,
+    const conf = ps.filter((p) => /^(CONFERENCE|X-GOOGLE-CONFERENCE|X-MICROSOFT-SKYPETEAMSMEETINGURL)$/.test(p.name)).map((p) => readCall(p.value)).find((x) => x) ?? findCall(txt('LOCATION', 1000), true) ?? findCall(txt('DESCRIPTION', 20000), true);
+    return { id: orig ? hashId(master + '|' + orig) : master, calendar_id: calendar, title: txt('SUMMARY', 1000), notes: txt('DESCRIPTION', 20000), video_url: conf?.url.slice(0, 2000) ?? '', links: [...new Set(ps.filter((p) => p.name === 'URL' || (p.name === 'ATTACH' && !p.params.ENCODING)).map((p) => readCall(p.value)?.url ?? ''))].filter((u) => u && u !== conf?.url && u.length <= 2000).slice(0, 10).map((url) => ({ url, title: '', text: '', image: '', icon: '' })), location: txt('LOCATION', 1000), lat: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[0] : null, lng: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[1] : null,
       all_day: s.allDay, start_local: toWall(s.wall), end_local: toWall(end), tz: s.tz, rrule: rrule && rrule.length <= 500 ? rrule : null, exdates: rid ? [] : ps.filter((p) => p.name === 'EXDATE').flatMap(inZone),
       master_id: orig ? master : null, original_start: orig ?? null, cancelled: one('STATUS')?.value.toUpperCase() === 'CANCELLED', reminders: rem.length ? [...new Set(rem)].slice(0, 10) : null, edited_at: '', deleted: false };
   };
