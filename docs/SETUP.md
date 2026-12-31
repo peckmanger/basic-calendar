@@ -4,7 +4,7 @@ You need the GitHub repository and one Supabase project. Everything the calendar
 
 ## 1. Create the tables
 
-In Supabase, open **SQL Editor**, paste all of [`01_calendar.sql`](../supabase/migrations/01_calendar.sql) and run it once. Then do the same with [`03_links_and_time_zone.sql`](../supabase/migrations/03_links_and_time_zone.sql). `02` follows in step 5.
+In Supabase, open **SQL Editor**, paste all of [`01_calendar.sql`](../supabase/migrations/01_calendar.sql) and run it once. Then do the same with [`03_links_and_time_zone.sql`](../supabase/migrations/03_links_and_time_zone.sql) and [`04_flights.sql`](../supabase/migrations/04_flights.sql). `02` follows in step 5.
 
 ## 2. Sign-in settings
 
@@ -36,17 +36,27 @@ Then open **Settings > Pages** and choose **GitHub Actions** as the source. Ever
 
 ## 5. Reminders and link previews
 
-1. Deploy the two functions, with the [Supabase CLI](https://supabase.com/docs/guides/cli):
+1. Deploy the functions, with the [Supabase CLI](https://supabase.com/docs/guides/cli):
    ```
    npx supabase login
    npx supabase functions deploy cal-reminders --project-ref YOUR-PROJECT --no-verify-jwt
    npx supabase functions deploy cal-preview --project-ref YOUR-PROJECT --no-verify-jwt
+   npx supabase functions deploy cal-flight --project-ref YOUR-PROJECT --no-verify-jwt
    ```
    `cal-reminders` checks its own secret, which the database made in step 1, so there is nothing to copy. `cal-preview` reads the title and picture of web pages for links on events, and only answers signed-in people.
 2. Open [`02_reminders.sql`](../supabase/migrations/02_reminders.sql), put your project address into the last line, and run it in the SQL Editor.
 3. Wait a minute, then turn notifications on in the app under **Einstellungen**, once per device.
 
-## 6. Install the app
+## 6. Flight search (optional)
+
+Flights can always be entered by hand. To find them by number or route:
+
+1. Create an account at [RapidAPI](https://rapidapi.com/aedbx-aedbx/api/aerodatabox) and subscribe to the **Basic** plan of AeroDataBox. It is free, for private use only, and has 400 units a month. A search by number costs 2 to 4 of them, a search by route at least 4.
+2. Copy the key shown there and store it in Supabase under **Edge Functions > Secrets** with the name `RAPIDAPI_KEY`. **Never** put it into GitHub or the app: the web page is public.
+
+Flights are found up to a year ahead, as far as the airline has published them. The terminal is often missing until shortly before. The credit "AeroDataBox" in the app has to stay with the free plan.
+
+## 7. Install the app
 
 - **iPhone:** open the address in Safari, tap Share, then **Add to Home Screen**. Notifications only work from there.
 - **Mac:** in Safari choose **File > Add to Dock**; in Chrome or Edge use the install icon in the address bar.

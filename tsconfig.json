@@ -4,5 +4,6 @@
     "jsx": "react-jsx", "jsxImportSource": "preact", "strict": true, "noEmit": true, "allowImportingTsExtensions": true,
     "skipLibCheck": true, "isolatedModules": true, "noUnusedLocals": true, "types": ["vite/client", "node"]
   },
-  "include": ["src", "tests", "supabase/functions/_shared", "vite.config.ts"]
+  "include": ["src", "tests", "supabase/functions/_shared", "vite.config.ts"],
+  "exclude": ["supabase/functions/_shared/signedin.ts"]
 }

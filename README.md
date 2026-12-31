@@ -8,6 +8,7 @@ A simple calendar that installs on iPhone, Mac and Windows as a web app and keep
 - Repeating events, reminders as push notifications, attachments
 - Quick add: "Zahnarzt Freitag 15 Uhr" or "Dentist Friday 3pm"
 - German public holidays, nationwide or per state
+- Flights with airports, terminals and local times; an outbound and a return flight make a trip
 - Place suggestions, search, `.ics` import and export
 - Two looks (Classic and Glass), light and dark, German and English
 - Works offline; changes sync later
@@ -31,10 +32,12 @@ npm run build
 | `src/lib` | Storage on the device, sync, repeating events, quick add, holidays, `.ics` |
 | `src/ui` | Screens |
 | `supabase/migrations` | Tables, access rules, reminder schedule |
-| `supabase/functions` | Reminder service, and the date rules it shares with the app |
+| `supabase/functions` | Reminders, link previews and flight search, and the date rules shared with the app |
 
 Every change is saved on the device first and then sent to Supabase. If two devices change the same event, the later change wins. Access rules live in the database: every table needs a session that passed the second sign-in step.
 
 Place suggestions come from the public [Photon](https://photon.komoot.io) server, which is meant for occasional use. With a free [Geoapify](https://www.geoapify.com) key in `VITE_GEOAPIFY_KEY` the app uses that instead. Map data © OpenStreetMap contributors.
 
 The small map of a place is drawn by the app in its own colours. The data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key, as long as the credit on the map stays. `VITE_MAP_URL` sets another source. Offline there is no map.
+
+The list of airports in `src/lib/airports.txt` comes from [OurAirports](https://ourairports.com/data/) (public domain), with time zones from [mwgg/Airports](https://github.com/mwgg/Airports) (MIT). `node scripts/airports.mjs` makes it anew. Flights are looked up at [AeroDataBox](https://aerodatabox.com) by the function `cal-flight`, which keeps the key.

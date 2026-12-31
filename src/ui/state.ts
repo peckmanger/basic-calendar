@@ -1,6 +1,8 @@
 import { fDay, t } from '../lib/i18n.ts';
 import { deleteEvent, editEvent, type Item, type Patch, pasteEvent, type Scope } from '../lib/series.ts';
 import { type Change, store } from '../lib/store.ts';
+import type { Port } from '../lib/flights.ts';
+import { tripItems } from '../lib/trips.ts';
 import type { Calendar, CalSet, Occ } from '../lib/types.ts';
 import { today, ymd, fromYmd } from '../lib/util.ts';
 import { holidays } from '../lib/holidays.ts';
@@ -10,7 +12,7 @@ export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
 export interface Draft { start: number; end: number; allDay: boolean }
 export type Panel =
   | { k: 'details'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
-  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' };
+  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
@@ -23,7 +25,7 @@ export function set(p: Partial<typeof ui>) {
   Object.assign(ui, p);
   if (p.view) localStorage.setItem('basic-calendar:view', p.view);
   // Open windows about an event keep the zone they were opened in, so that no time is read in one zone and saved in another.
-  if (p.panels) store.holdZone(p.panels.some((x) => x.k === 'editor' || x.k === 'details' || x.k === 'scope'));
+  if (p.panels) store.holdZone(p.panels.some((x) => x.k === 'editor' || x.k === 'details' || x.k === 'scope' || x.k === 'flight'));
   for (const f of subs) f();
 }
 export const push = (p: Panel) => set({ panels: [...ui.panels, p], snack: null });
@@ -43,7 +45,9 @@ export async function undo() {
   await store.revert(c);
   snack(t('undone'));
 }
-export async function run(items: Item[], text: string) { snack(text, await store.commit(items)); }
+/** Adds what a change to a flight means for its trip. A person's own calendars count together, each shared one by itself. */
+export const withTrips = (items: Item[]): Item[] => [...items, ...tripItems(store.events, items, store.home, (id) => { const c = store.calendars.get(id); return !c || !store.canEdit(id) ? null : store.shared(c) ? id : 'own'; })];
+export async function run(items: Item[], text: string) { snack(text, await store.commit(withTrips(items))); }
 
 /** Asks which part of a series is meant, or goes ahead at once for a single event. */
 export function withScope(occ: Occ, title: string, fn: (s: Scope) => void) {

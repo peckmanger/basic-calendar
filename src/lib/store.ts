@@ -53,7 +53,7 @@ class Store {
       this.db.getAll('calendars'), this.db.getAll('events'), this.db.getAll('attachments'), this.db.getAll('settings'), this.db.get('meta', 'members'),
       this.db.getAllKeys('dirty'), this.db.getAll('dirty'), this.db.get('meta', 'user'), this.db.get('meta', 'email')]);
     const map = <T extends { id: string }>(x: T[]) => new Map(x.map((r) => [r.id, r]));
-    this.calendars = map(c); this.events = map(e.map((x) => ({ ...x, video_url: x.video_url ?? '', links: x.links ?? [] }))); this.attachments = map(a); this.settingsRows = map(s);
+    this.calendars = map(c); this.events = map(e.map((x) => ({ ...x, video_url: x.video_url ?? '', links: x.links ?? [], flight: x.flight ?? null }))); this.attachments = map(a); this.settingsRows = map(s);
     this.members = m ?? []; this.user = u ?? LOCAL_USER; this.email = em ?? '';
     this.dirty = new Map(dk.map((k, i) => [k as string, dv[i]]));
     this.emit();

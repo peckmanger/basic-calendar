@@ -8,6 +8,7 @@ import { Auth } from './auth.tsx';
 import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
 import { Details, Editor, ScopeDialog } from './event.tsx';
 import { CalendarDialog, CalendarList, HolidayDialog, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { FlightDialog } from './flights.tsx';
 import { ZoneBar, ZoneButton, ZoneDialog, ZonePicker, zoneShown } from './zones.tsx';
 import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
 import { MiniMonth, Month, Pages, Year } from './views.tsx';
@@ -23,7 +24,7 @@ export function App() {
   const [, tick] = useState(0), wide = useMedia('(min-width: 900px)'), s = store.settings;
   useEffect(() => onUi(() => tick((x) => x + 1)), []);
   useEffect(() => { const c = () => store.checkZone(), i = setInterval(c, 30000); document.addEventListener('visibilitychange', c); return () => { clearInterval(i); document.removeEventListener('visibilitychange', c); }; }, []);
-  useEffect(() => { if (store.ready) applyTheme(s.theme); }, [s.theme, store.ready]);
+  useEffect(() => { if (store.ready) applyTheme(store.settings.theme); }, [s.theme, store.ready]);
   useEffect(() => { document.documentElement.lang = s.lang; document.documentElement.dataset.look = s.look; document.title = t('app'); }, [s.lang, s.look]);
   if (!store.ready || !sync.checked && !sync.showApp) return <div class="boot"><Logo s={64} /></div>;
   if (!sync.showApp) return <Auth />;
@@ -71,7 +72,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
       {!wide && ui.drawer && <Drawer />}
-      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
       <Bars />
     </div>
   );

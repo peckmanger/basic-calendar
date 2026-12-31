@@ -11,13 +11,15 @@ import { Dialog, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
 import { convert } from '../../supabase/functions/_shared/recurrence.ts';
 import { type Link, LINKS_MAX, makeLink } from '../lib/links.ts';
+import { flightOf } from '../lib/flights.ts';
 import { readCall } from '../lib/video.ts';
 import { zoneName } from '../lib/zones.ts';
 import { CallCard, CallField, LinkCards, LinksField } from './links.tsx';
 import { away, OtherTimes } from './zones.tsx';
+import { FlightCard } from './flights.tsx';
 import { MapPreview } from './map.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
-import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope } from './state.ts';
+import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
 
 export function remText(m: number, allDay: boolean): string {
   if (allDay) return m === -540 ? t('ad0') : m === 900 ? t('ad1') : m === 9540 ? t('ad7') : t('hB', Math.round(m / 60));
@@ -43,16 +45,17 @@ export function whenText(o: Occ): string {
 }
 
 export function Details({ occ }: { occ: Occ }) {
-  const e = occ.ev, cal = store.calendars.get(e.calendar_id), edit = store.canEdit(e.calendar_id), master = occ.masterId ? store.events.get(occ.masterId) : null, files = store.files(e);
+  const e = occ.ev, cal = store.calendars.get(e.calendar_id), edit = store.canEdit(e.calendar_id), master = occ.masterId ? store.events.get(occ.masterId) : null, files = store.files(e), fl = occ.masterId ? null : flightOf(e);
   const rem = e.reminders ?? (occ.allDay ? cal?.reminders_all_day : cal?.reminders) ?? [];
   const copy = () => { closeAll(); set({ clip: occ, snack: null }); };
   return (
     <Dialog title="" size="small" onClose={pop} head={<span class="acts">
       <IconBtn n="copy" label={t('copy')} onClick={copy} />
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
-      {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push({ k: 'editor', occ })} />}
+      {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push(fl ? { k: 'flight', occ } : { k: 'editor', occ })} />}
     </span>}>
       <div class={'dt ' + colorOf(occ)}><i class="sq" /><div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
       <MapPreview location={e.location} lat={e.lat} lng={e.lng} cls={colorOf(occ)} />
@@ -180,7 +183,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       // Attachment changes come first, so that a split or moved series copies the right ones.
       void (async () => {
         const a = newFiles ? await store.commit(attach(occ.masterId ?? src!.id, src!.calendar_id)) : [];
-        snack(t('saved'), [...a, ...(await store.commit(editEvent(store, occ, p, scope)))]);
+        snack(t('saved'), [...a, ...(await store.commit(withTrips(editEvent(store, occ, p, scope))))]);
       })();
     };
     // A new repeat rule cannot apply to one occurrence alone.

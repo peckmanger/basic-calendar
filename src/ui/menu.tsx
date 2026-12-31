@@ -88,15 +88,15 @@ export function parseTime(s: string): number | null {
   return m && +m[1] < 24 && +(m[2] ?? 0) < 60 ? +m[1] * HOUR + +(m[2] ?? 0) * MIN : null;
 }
 /** Typed on a computer, chosen from two lists with a finger. */
-export function TimeField({ value, onPick, label }: { value: number; onPick: (ms: number) => void; label: string }) {
+export function TimeField({ value, onPick, label, empty = false }: { value: number; onPick: (ms: number) => void; label: string; /** nothing chosen yet */ empty?: boolean }) {
   const inp = useRef<HTMLInputElement>(null), [open, setOpen] = useState(false), [txt, setTxt] = useState<string | null>(null), touch = useMedia('(pointer: coarse)');
   const at = value - dayOf(value), h = Math.floor(at / HOUR), m = Math.round((at % HOUR) / MIN), mins = [...new Set([...Array.from({ length: 12 }, (_, i) => i * 5), m])].sort((a, b) => a - b);
-  const done = () => { if (txt !== null) { const x = parseTime(txt); setTxt(null); if (x !== null && x !== at) onPick(x); } };
+  const done = () => { if (txt !== null) { const x = parseTime(txt); setTxt(null); if (x !== null && (empty || x !== at)) onPick(x); } };
   useEffect(() => { setTxt(null); }, [value]);
-  const col = (l: number[], cur: number, lab: string, on: (n: number) => void) => <div class="tcol" data-scroll role="listbox" aria-label={lab}>{l.map((x) => <div key={x} role="option" aria-selected={x === cur} class="opt" onPointerDown={(e) => e.preventDefault()} onClick={() => { setTxt(null); on(x); }}>{String(x).padStart(2, '0')}</div>)}</div>;
+  const col = (l: number[], cur: number, lab: string, on: (n: number) => void) => <div class="tcol" data-scroll role="listbox" aria-label={lab}>{l.map((x) => <div key={x} role="option" aria-selected={!empty && x === cur} class="opt" onPointerDown={(e) => e.preventDefault()} onClick={() => { setTxt(null); on(x); }}>{String(x).padStart(2, '0')}</div>)}</div>;
   return (
     <>
-      <input ref={inp} class="inp tmi" type="text" inputMode="numeric" autocomplete="off" readOnly={touch} aria-label={label} aria-haspopup="listbox" aria-expanded={open} value={txt ?? fTime(value)} onClick={() => setOpen(true)} onFocus={(e) => { if (!touch) e.currentTarget.select(); }} onInput={(e) => setTxt(e.currentTarget.value)} onBlur={() => { done(); setOpen(false); }}
+      <input ref={inp} class="inp tmi" type="text" inputMode="numeric" autocomplete="off" readOnly={touch} aria-label={label} aria-haspopup="listbox" aria-expanded={open} placeholder="--:--" value={txt ?? (empty ? '' : fTime(value))} onClick={() => setOpen(true)} onFocus={(e) => { if (!touch) e.currentTarget.select(); }} onInput={(e) => setTxt(e.currentTarget.value)} onBlur={() => { done(); setOpen(false); }}
         onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); if (open || txt !== null) { done(); setOpen(false); } else setOpen(true); } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); onPick((at + (e.key === 'ArrowUp' ? 15 : -15) * MIN + DAY) % DAY); } }} />
       {open && <Pop anchor={inp} onClose={() => { done(); setOpen(false); }} cls="time">{col(Array.from({ length: 24 }, (_, i) => i), h, t('hour'), (x) => onPick(x * HOUR + m * MIN))}<b>:</b>{col(mins, m, t('minute'), (x) => { onPick(h * HOUR + x * MIN); setOpen(false); })}</Pop>}
     </>

@@ -13,3 +13,6 @@ verify_jwt = false
 # Checks the sign-in itself, including the second step.
 [functions.cal-preview]
 verify_jwt = false
+
+[functions.cal-flight]
+verify_jwt = false
