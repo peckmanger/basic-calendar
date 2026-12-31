@@ -1,0 +1,18 @@
+import type { Ev } from '../../supabase/functions/_shared/recurrence.ts';
+export type { Ev, Occ } from '../../supabase/functions/_shared/recurrence.ts';
+
+export interface Row { id: string; edited_at: string; deleted: boolean }
+export interface Calendar extends Row {
+  owner: string; owner_email: string; name: string; color: string;
+  reminders: number[]; reminders_all_day: number[];
+}
+export interface Attachment extends Row { calendar_id: string; event_id: string; path: string; file_name: string; mime: string; size: number }
+export interface Member { calendar_id: string; user_id: string; email: string; role: 'viewer' | 'editor' }
+export interface CalSet { id: string; name: string; cals: string[] }
+export interface Settings {
+  lang: 'de' | 'en'; look: 'classic' | 'glass'; holidays: boolean; state: string;
+  hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[];
+}
+export interface SettingsRow extends Row { data: Partial<Settings> }
+export interface Tables { calendars: Calendar; events: Ev; attachments: Attachment; settings: SettingsRow }
+export type Table = keyof Tables;

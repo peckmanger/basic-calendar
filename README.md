@@ -1,3 +1,38 @@
 # Basic Calendar
 
 A simple calendar that installs on iPhone, Mac and Windows as a web app and keeps events in sync between devices.
+
+- Year, month, week and day on a computer; year, month, 3 days, 2 days and day on a phone
+- Drag to move or resize, copy and paste, undo
+- Several calendars, groups of calendars, sharing with another person (view or edit)
+- Repeating events, reminders as push notifications, attachments
+- Quick add: "Zahnarzt Freitag 15 Uhr" or "Dentist Friday 3pm"
+- German public holidays, nationwide or per state
+- Place suggestions, search, `.ics` import and export
+- Two looks (Classic and Glass), light and dark, German and English
+- Works offline; changes sync later
+- Sign-in with email, password and an authenticator app. Nobody can register on their own.
+
+## Setting it up
+
+See [docs/SETUP.md](docs/SETUP.md). Until a Supabase project is connected, the app works on one device only, without accounts.
+
+## Working on it
+
+```
+npm install
+npm run dev
+npm test
+npm run build
+```
+
+| Folder | What is in it |
+| --- | --- |
+| `src/lib` | Storage on the device, sync, repeating events, quick add, holidays, `.ics` |
+| `src/ui` | Screens |
+| `supabase/migrations` | Tables, access rules, reminder schedule |
+| `supabase/functions` | Reminder service, and the date rules it shares with the app |
+
+Every change is saved on the device first and then sent to Supabase. If two devices change the same event, the later change wins. Access rules live in the database: every table needs a session that passed the second sign-in step.
+
+Place suggestions come from the public [Photon](https://photon.komoot.io) server, which is meant for occasional use. With a free [Geoapify](https://www.geoapify.com) key in `VITE_GEOAPIFY_KEY` the app uses that instead. Map data © OpenStreetMap contributors.

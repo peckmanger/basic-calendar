@@ -1,0 +1,61 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { t } from '../lib/i18n.ts';
+import { store } from '../lib/store.ts';
+
+const P: Record<string, string> = {
+  menu: 'M4 6.5h16M4 12h16M4 17.5h16', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21', plus: 'M12 5v14M5 12h14', l: 'M15 5l-7 7 7 7', r: 'M9 5l7 7-7 7', x: 'M6 6l12 12M18 6 6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
+  pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21M12 7.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
+  notes: 'M5 6h14M5 11h14M5 16h9', clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8L10 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4', copy: 'M9 9h11v11H9zM15 9V4H4v11h5', trash: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13', edit: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z', dots: 'M12 5h.01M12 12h.01M12 19h.01', down: 'M7 10l5 5 5-5', sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.5a3.3 3.3 0 0 1 0 6.4M18.5 15c2 .8 3 2.5 3 5', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2', cloud: 'M3 3l18 18M9 6.2A6 6 0 0 1 17.5 10a4 4 0 0 1 3 5.5M6.5 9.5A4.5 4.5 0 0 0 7.5 18H16',
+};
+export const Icon = ({ n, s = 22, w = 2 }: { n: string; s?: number; w?: number }) => (
+  <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'dots' ? 3.2 : w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
+);
+export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: string; onClick: (e: MouseEvent) => void; cls?: string; s?: number }) => (
+  <button type="button" class={'ib ' + cls} aria-label={label} title={label} onClick={onClick}><Icon n={n} s={s} /></button>
+);
+export const Logo = ({ s = 34 }) => (
+  <svg width={s} height={s} viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="3" width="30" height="29" rx="8" fill="#0b57d0" /><rect x="6" y="11" width="22" height="17" rx="4" fill="#fff" /><rect x="9" y="14" width="7" height="5" rx="1.5" fill="#f6bf26" /><rect x="18" y="14" width="7" height="5" rx="1.5" fill="#0b7a43" /><rect x="9" y="21" width="16" height="4" rx="1.5" fill="#0b57d0" /></svg>
+);
+
+export function useStore() {
+  const [seen, set] = useState(store.version);
+  useEffect(() => {
+    // Data may have arrived between the first paint and this subscription.
+    if (seen !== store.version) set(store.version);
+    return store.subscribe(() => set(store.version));
+  }, []);
+  return store;
+}
+export function useMedia(q: string) {
+  const [m, set] = useState(() => matchMedia(q).matches);
+  useEffect(() => { const x = matchMedia(q), f = () => set(x.matches); x.addEventListener('change', f); return () => x.removeEventListener('change', f); }, [q]);
+  return m;
+}
+
+/** Modal window: a centred card on wide screens, a sheet from the bottom on phones. */
+export function Dialog({ title, onClose, children, foot, size = '', head }: { title: string; onClose: () => void; children: ComponentChildren; foot?: ComponentChildren; size?: 'small' | 'full' | ''; head?: ComponentChildren }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const d = ref.current!;
+    d.showModal();
+    return () => d.close();
+  }, []);
+  return (
+    <dialog ref={ref} class={'dlg ' + size} aria-label={title} onCancel={(e) => { if (e.target !== ref.current) return; e.preventDefault(); close.current(); }} onPointerDown={(e) => { if (e.target === ref.current) close.current(); }}>
+      <div class="dlg-in">
+        <header class="dlg-h"><IconBtn n="x" label={t('close')} onClick={onClose} /><h2>{title}</h2>{head}</header>
+        <div class="dlg-b">{children}</div>
+        {foot && <footer class="dlg-f">{foot}</footer>}
+      </div>
+    </dialog>
+  );
+}
+export const Switch = ({ on, label, sub, onChange }: { on: boolean; label: string; sub?: string; onChange: (v: boolean) => void }) => (
+  <button type="button" role="switch" aria-checked={on} class="row sw" onClick={() => onChange(!on)}><span class="grow">{label}{sub && <small>{sub}</small>}</span><i class="track"><i /></i></button>
+);
+export function Segs<T extends string>({ items, value, onPick, label }: { items: [T, string][]; value: T; onPick: (v: T) => void; label: string }) {
+  return <div class="segs" role="group" aria-label={label}>{items.map(([v, l]) => <button type="button" key={v} aria-pressed={v === value} onClick={() => onPick(v)}>{l}</button>)}</div>;
+}

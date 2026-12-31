@@ -1,0 +1,181 @@
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import { CLOUD } from '../lib/config.ts';
+import { f, fTime, t } from '../lib/i18n.ts';
+import { STATES } from '../lib/holidays.ts';
+import { exportIcs, importIcs } from '../lib/ics.ts';
+import { disablePush, enablePush, pushState, type PushState, refreshPush } from '../lib/push.ts';
+import { COLORS, store } from '../lib/store.ts';
+import { supa, sync } from '../lib/sync.ts';
+import type { Calendar, CalSet, Occ } from '../lib/types.ts';
+import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
+import { Dialog, Icon, IconBtn, Segs, Switch } from './bits.tsx';
+import { Reminders } from './event.tsx';
+import { closeAll, colorOf, pop, push, run, set, snack, ui } from './state.ts';
+
+const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
+
+export function CalendarList() {
+  const s = store.settings, mine = store.cals.filter((c) => store.role(c) === 'owner'), shared = store.cals.filter((c) => store.role(c) !== 'owner');
+  const row = (c: Calendar) => {
+    const on = !s.hidden.includes(c.id);
+    return (
+      <div class="calrow" key={c.id}>
+        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
+        <IconBtn n="dots" s={18} label={`${t('editCal')}: ${c.name}`} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: c }); }} />
+      </div>
+    );
+  };
+  return (
+    <div class="callist">
+      <div class="sech"><h2>{t('sets')}</h2><IconBtn n="plus" s={18} label={t('newSet')} onClick={() => { set({ drawer: false }); push({ k: 'set', set: null }); }} /></div>
+      {s.sets.length === 0 ? <p class="sub hint">{t('setHint')}</p> : <div class="sets">{s.sets.map((g) => {
+        const ids = g.cals.filter((id) => store.calendars.get(id) && !store.calendars.get(id)!.deleted), on = ids.length > 0 && ids.every((id) => !s.hidden.includes(id));
+        return <span class={'set' + (on ? ' on' : '')} key={g.id}><button type="button" aria-pressed={on} onClick={() => void store.setSettings({ hidden: on ? [...new Set([...s.hidden, ...ids])] : s.hidden.filter((x) => !ids.includes(x)) })}>{g.name}</button><button type="button" class="se" aria-label={`${t('editSet')}: ${g.name}`} onClick={() => { set({ drawer: false }); push({ k: 'set', set: g }); }}><Icon n="dots" s={15} /></button></span>;
+      })}</div>}
+      <div class="sech"><h2>{t('cals')}</h2><IconBtn n="plus" s={18} label={t('newCal')} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: null }); }} /></div>
+      {mine.map(row)}
+      <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={'box c-hol' + (s.holidays ? ' on' : '')}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button></div>
+      {shared.length > 0 && <><div class="sech"><h2>{t('sharedCals')}</h2></div>{shared.map(row)}</>}
+      <button type="button" class="row setbtn" onClick={() => { set({ drawer: false }); push({ k: 'settings' }); }}><Icon n="sliders" /><span class="grow">{t('settings')}</span></button>
+      <SyncLine />
+    </div>
+  );
+}
+function SyncLine() {
+  const m = !CLOUD ? t('localMode') : !store.online ? t('offline') : store.syncState === 'error' ? t('syncErr') : '';
+  return m ? <p class="syncline" role="status"><Icon n="cloud" s={18} />{m}</p> : null;
+}
+
+export function CalendarDialog({ cal }: { cal: Calendar | null }) {
+  const live = cal ? store.calendars.get(cal.id) ?? cal : null, own = !live || store.role(live) === 'owner', s = store.settings;
+  const [c, setC] = useState(() => live ?? store.newCalendar('', COLORS[store.cals.length % COLORS.length])), [color, setColor] = useState(live ? store.color(live) : c.color);
+  const [email, setEmail] = useState(''), [role, setRole] = useState<'viewer' | 'editor'>('viewer'), [msg, setMsg] = useState(''), [busy, setBusy] = useState(false), [ask, setAsk] = useState(false);
+  const members = store.members.filter((m) => m.calendar_id === c.id);
+  const save = async (e: Event) => {
+    e.preventDefault();
+    if (!own) { await store.setSettings({ colors: { ...s.colors, [c.id]: color } }); pop(); return; }
+    if (!c.name.trim()) return;
+    pop();
+    await run([{ table: 'calendars', after: { ...c, name: c.name.trim(), color } }], t('saved'));
+  };
+  const online = async (fn: () => PromiseLike<{ error: { message: string } | null }>) => {
+    if (!navigator.onLine) { setMsg(t('needOnline')); return false; }
+    setBusy(true); setMsg('');
+    const { error } = await fn();
+    setBusy(false);
+    if (error) { setMsg(/user_not_found/.test(error.message) ? t('noUser') : /self/.test(error.message) ? t('shareSelf') : t('netErr')); return false; }
+    await sync.run();
+    return true;
+  };
+  const share = (mail: string, r: string) => online(async () => { await sync.run(); return supa.rpc('cal_share', { p_calendar: c.id, p_email: mail, p_role: r }); });
+  return (
+    <Dialog title={live ? (own ? t('editCal') : live.name) : t('newCal')} onClose={pop} head={<button type="submit" form="cal" class="prim">{t('save')}</button>}>
+      <form id="cal" onSubmit={save}>
+        {own ? <label class="fl">{t('name')}<input class="inp" required maxLength={200} value={c.name} onInput={(e) => setC({ ...c, name: e.currentTarget.value })} /></label> : <p class="sub">{t('ownerIs', live!.owner_email)} · {t(store.role(live!) === 'viewer' ? 'viewer' : 'editor')}</p>}
+        <fieldset class="colors"><legend>{t('color')}</legend>{COLORS.map((x, i) => <button type="button" key={x} class={'c-' + x} aria-pressed={x === color} aria-label={`${t('color')} ${i + 1}`} onClick={() => setColor(x)}>{x === color && <Icon n="check" s={18} w={3} />}</button>)}</fieldset>
+        {own && <><h3>{t('remind')}</h3><p class="sub">{t('remTimed')}</p><Reminders allDay={false} value={c.reminders} onChange={(reminders) => setC({ ...c, reminders })} /><p class="sub">{t('remAll')}</p><Reminders allDay value={c.reminders_all_day} onChange={(reminders_all_day) => setC({ ...c, reminders_all_day })} /></>}
+        {live && CLOUD && <Switch on={!s.muted.includes(c.id)} label={t('notifyMe')} onChange={() => void store.setSettings({ muted: flip(s.muted, c.id) })} />}
+      </form>
+      {live && own && <section><h3>{t('share')}</h3>
+        {!CLOUD ? <p class="sub">{t('shareOff')}</p> : <>
+          {members.map((m) => <div class="calrow" key={m.user_id}><span class="grow el">{m.email}</span><select class="inp short" aria-label={m.email} disabled={busy} value={m.role} onChange={(e) => void share(m.email, e.currentTarget.value)}><option value="viewer">{t('viewer')}</option><option value="editor">{t('editor')}</option></select><IconBtn n="x" s={18} label={`${t('remove')}: ${m.email}`} onClick={() => void online(() => supa.from('cal_members').delete().eq('calendar_id', c.id).eq('user_id', m.user_id))} /></div>)}
+          <form class="invite" onSubmit={async (e) => { e.preventDefault(); if (await share(email, role)) setEmail(''); }}><input class="inp grow" type="email" required aria-label={t('email')} placeholder={t('email')} value={email} onInput={(e) => setEmail(e.currentTarget.value)} /><select class="inp short" aria-label={t('share')} value={role} onChange={(e) => setRole(e.currentTarget.value as 'viewer')}><option value="viewer">{t('viewer')}</option><option value="editor">{t('editor')}</option></select><button type="submit" class="prim" disabled={busy}>{t('invite')}</button></form>
+          <p class="sub">{t('shareHint')}</p></>}
+      </section>}
+      {msg && <p class="err" role="alert">{msg}</p>}
+      {live && !own && <button type="button" class="link danger" disabled={busy} onClick={async () => { if (await online(() => supa.from('cal_members').delete().eq('calendar_id', c.id).eq('user_id', store.user))) closeAll(); }}>{t('leave')}</button>}
+      {live && own && store.cals.filter((x) => store.role(x) === 'owner').length > 1 && (ask
+        ? <div class="confirm" role="alert"><p>{t('delCalQ', live.name)}</p><button type="button" class="link" onClick={() => setAsk(false)}>{t('cancel')}</button><button type="button" class="prim red" onClick={() => { closeAll(); void run([{ table: 'calendars', after: { ...live, deleted: true } }], t('deleted')); }}>{t('del')}</button></div>
+        : <button type="button" class="link danger" onClick={() => setAsk(true)}><Icon n="trash" />{t('delCal')}</button>)}
+    </Dialog>
+  );
+}
+
+export function SetDialog({ set: g }: { set: CalSet | null }) {
+  const [name, setName] = useState(g?.name ?? ''), [ids, setIds] = useState<string[]>(g?.cals ?? []), all = store.settings.sets;
+  return (
+    <Dialog title={g ? t('editSet') : t('newSet')} size="small" onClose={pop} head={<button type="submit" form="set" class="prim" disabled={!name.trim() || !ids.length}>{t('save')}</button>}>
+      <form id="set" onSubmit={(e) => { e.preventDefault(); const n = { id: g?.id ?? uid(), name: name.trim(), cals: ids }; pop(); void store.setSettings({ sets: g ? all.map((x) => (x.id === g.id ? n : x)) : [...all, n] }); }}>
+        <p class="sub">{t('setHint')}</p>
+        <label class="fl">{t('name')}<input class="inp" required maxLength={60} value={name} onInput={(e) => setName(e.currentTarget.value)} /></label>
+        {store.cals.map((c) => { const on = ids.includes(c.id); return <button type="button" role="checkbox" aria-checked={on} class="row" key={c.id} onClick={() => setIds(flip(ids, c.id))}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span></button>; })}
+        {g && <button type="button" class="link danger" onClick={() => { pop(); void store.setSettings({ sets: all.filter((x) => x.id !== g.id) }); }}><Icon n="trash" />{t('del')}</button>}
+      </form>
+    </Dialog>
+  );
+}
+
+export function SettingsDialog() {
+  const s = store.settings, [ps, setPs] = useState<PushState | null>(null), [msg, setMsg] = useState(''), [into, setInto] = useState(store.cals.find((c) => store.canEdit(c.id))?.id ?? ''), [ask, setAsk] = useState(false);
+  useEffect(() => { void pushState().then(setPs); }, []);
+  const doImport = async (file: File | undefined) => {
+    if (!file) return;
+    const { events, skipped } = importIcs(await file.text(), into);
+    if (!events.length) { setMsg(t('importNone')); return; }
+    closeAll();
+    void run(events.map((after) => ({ table: 'events', after })), t('imported', events.length) + (skipped ? `, ${t('skipped', skipped)}` : ''));
+  };
+  const doExport = () => {
+    const l = document.createElement('a');
+    l.href = URL.createObjectURL(new Blob([exportIcs([...store.events.values()], store.cals)], { type: 'text/calendar' }));
+    l.download = `kalender-${new Date().toISOString().slice(0, 10)}.ics`;
+    l.click();
+    setTimeout(() => URL.revokeObjectURL(l.href), 60000);
+  };
+  const toggle = async () => {
+    setMsg('');
+    try { if (ps === 'on') await disablePush(); else if (!(await enablePush())) setMsg(t('notifServer')); } catch { setMsg(t('netErr')); }
+    setPs(await pushState());
+  };
+  const out = async () => { if (store.dirty.size) await sync.run(); if (store.dirty.size && !ask) { setAsk(true); return; } closeAll(); await disablePush().catch(() => {}); await sync.signOut(); };
+  return (
+    <Dialog title={t('settings')} onClose={pop}>
+      <div class="srow"><span>{t('lang')}</span><Segs label={t('lang')} items={[['de', 'Deutsch'], ['en', 'English']]} value={s.lang} onPick={(lang) => void store.setSettings({ lang }).then(refreshPush)} /></div>
+      <div class="srow"><span>{t('look')}</span><Segs label={t('look')} items={[['classic', 'Classic'], ['glass', 'Glass']]} value={s.look} onPick={(look) => void store.setSettings({ look })} /></div>
+      <Switch on={s.holidays} label={t('hols')} sub={t('germany')} onChange={(holidays) => void store.setSettings({ holidays })} />
+      {s.holidays && <select class="inp" aria-label={t('hols')} value={s.state} onChange={(e) => void store.setSettings({ state: e.currentTarget.value })}><option value="">{t('nationwide')}</option>{Object.entries(STATES).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select>}
+      <h3>{t('notif')}</h3>
+      {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
+        : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}
+      <h3>{t('impExp')}</h3>
+      <label class="fl">{t('importTo')}<select class="inp" value={into} onChange={(e) => setInto(e.currentTarget.value)}>{store.cals.filter((c) => store.canEdit(c.id)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+      <label class="filebtn">{t('import')}<input type="file" accept=".ics,text/calendar" onChange={(e) => { const x = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void doImport(x); }} /></label>
+      <button type="button" class="filebtn" onClick={doExport}>{t('export')}</button>
+      {msg && <p class="err" role="alert">{msg}</p>}
+      {CLOUD && <><h3>{t('account')}</h3><div class="srow"><span class="el">{store.email}</span>{!ask && <button type="button" class="link" onClick={out}>{t('out')}</button>}</div>
+        {ask && <div class="confirm" role="alert"><p>{t('outQ', store.dirty.size)}</p><button type="button" class="link" onClick={() => setAsk(false)}>{t('cancel')}</button><button type="button" class="prim red" onClick={out}>{t('out')}</button></div>}</>}
+    </Dialog>
+  );
+}
+
+/** One line per event; a series appears once, with its next date. */
+export function search(q: string, cal: string): { up: Occ[]; past: Occ[] } {
+  const words = fold(q).split(/\s+/).filter(Boolean), td = today(), all = store.occurrences(td - 5 * 365 * DAY, td + 2 * 365 * DAY, true);
+  const hit = all.filter((o) => {
+    if (cal && o.ev.calendar_id !== cal) return false;
+    const c = store.calendars.get(o.ev.calendar_id), hay = fold(`${o.ev.title} ${o.ev.location} ${o.ev.notes} ${c?.name} ${store.files(o.ev).map((a) => a.file_name).join(' ')} ${f(o.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`);
+    return words.every((w) => hay.includes(w));
+  });
+  const once = (l: Occ[], seen: Set<string>) => l.filter((o) => { const k = o.masterId ?? o.ev.id; if (seen.has(k)) return false; seen.add(k); return true; });
+  const seen = new Set<string>(), up = once(hit.filter((o) => o.end > td), seen);
+  return { up, past: words.length ? once(hit.filter((o) => o.end <= td).reverse(), seen) : [] };
+}
+export function SearchDialog() {
+  const [q, setQ] = useState(''), [cal, setCal] = useState(''), r = useMemo(() => search(q, cal), [q, cal, store.version]), n = r.up.length + r.past.length;
+  const row = (o: Occ) => (
+    <button type="button" class="hit" key={o.key} onClick={() => { set({ date: dayOf(o.start) }); push({ k: 'details', occ: o }); }}>
+      <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, { month: 'short', year: '2-digit' })}</small></span><i class={'bar ' + colorOf(o)} /><span class="grow el">{o.ev.title || t('untitled')}<small>{f(o.start, { weekday: 'short' })} {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}{o.ev.location ? ` · ${o.ev.location}` : ''}</small></span>{o.masterId && <Icon n="repeat" s={16} />}
+    </button>
+  );
+  return (
+    <Dialog title={t('search')} size="full" onClose={pop}>
+      <div class="sbar"><Icon n="search" s={20} /><input class="inp" type="search" autofocus aria-label={t('search')} placeholder={t('searchPh')} value={q} onInput={(e) => setQ(e.currentTarget.value)} /></div>
+      <div class="chips"><button type="button" class="tag" aria-pressed={!cal} onClick={() => setCal('')}>{t('allCals')}</button>{store.cals.map((c) => <button type="button" class="tag" key={c.id} aria-pressed={cal === c.id} onClick={() => setCal(c.id)}>{c.name}</button>)}</div>
+      <p class="sub" role="status">{q ? (n ? `${n} ${t('results')}` : t('noRes')) : t('upcoming')}</p>
+      {r.up.slice(0, q ? 100 : 15).map(row)}
+      {r.past.length > 0 && <hr />}
+      {r.past.slice(0, 100).map(row)}
+    </Dialog>
+  );
+}
+export { ui, snack };

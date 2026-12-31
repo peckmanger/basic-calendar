@@ -1,0 +1,76 @@
+import { fDay, t } from '../lib/i18n.ts';
+import { deleteEvent, editEvent, type Item, type Patch, pasteEvent, type Scope } from '../lib/series.ts';
+import { type Change, store } from '../lib/store.ts';
+import type { Calendar, CalSet, Occ } from '../lib/types.ts';
+import { today, ymd, fromYmd } from '../lib/util.ts';
+import { holidays } from '../lib/holidays.ts';
+
+export type View = 'year' | 'month' | 'week' | 'd3' | 'd2' | 'day';
+export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
+export interface Draft { start: number; end: number; allDay: boolean }
+export type Panel =
+  | { k: 'details'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
+  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'search' };
+export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
+
+const saved = localStorage.getItem('basic-calendar:view') as View | null;
+export const ui = {
+  view: (saved ?? 'month') as View, date: today(), panels: [] as Panel[], drawer: false, side: true, snack: null as Snack | null, clip: null as Occ | null,
+};
+let subs = new Set<() => void>(), timer = 0, n = 0;
+export const onUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
+export function set(p: Partial<typeof ui>) {
+  Object.assign(ui, p);
+  if (p.view) localStorage.setItem('basic-calendar:view', p.view);
+  for (const f of subs) f();
+}
+export const push = (p: Panel) => set({ panels: [...ui.panels, p], snack: null });
+export const pop = () => set({ panels: ui.panels.slice(0, -1) });
+export const replace = (p: Panel) => set({ panels: [...ui.panels.slice(0, -1), p] });
+export const closeAll = () => set({ panels: [] });
+
+export function snack(text: string, undo?: Change[], action?: Snack['action']) {
+  clearTimeout(timer);
+  set({ snack: { id: ++n, text, undo, action } });
+  if (!action) timer = window.setTimeout(() => set({ snack: null }), undo ? 9000 : 4500);
+}
+export async function undo() {
+  const c = ui.snack?.undo;
+  if (!c) return;
+  set({ snack: null });
+  await store.revert(c);
+  snack(t('undone'));
+}
+export async function run(items: Item[], text: string) { snack(text, await store.commit(items)); }
+
+/** Asks which part of a series is meant, or goes ahead at once for a single event. */
+export function withScope(occ: Occ, title: string, fn: (s: Scope) => void) {
+  if (!occ.masterId) return fn('all');
+  push({ k: 'scope', title, run: (s) => { pop(); fn(s); } });
+}
+export function moveOcc(occ: Occ, p: Patch) {
+  withScope(occ, t('scopeEdit'), (s) => void run(editEvent(store, occ, p, s), t('moved', fDay(p.start!) + (occ.allDay ? '' : ', ' + new Date(p.start!).toISOString().slice(11, 16)))));
+}
+export function removeOcc(occ: Occ) { withScope(occ, t('scopeDel'), (s) => { closeAll(); void run(deleteEvent(store, occ, s), t('deleted')); }); }
+export function paste(day: number) {
+  if (!ui.clip) return;
+  const c = ui.clip.ev.calendar_id, cal = store.canEdit(c) ? c : store.cals.find((x) => store.canEdit(x.id))?.id;
+  if (cal) void run(pasteEvent(store, ui.clip, day, cal), t('pasted', fDay(day)));
+}
+/** Tapping an empty spot: paste there if something was copied, otherwise start a new event. */
+export function tapSlot(d: Draft) { if (ui.clip) paste(d.start); else push({ k: 'editor', occ: null, draft: d }); }
+
+export function holidayOn(day: number): string | null {
+  const s = store.settings;
+  if (!s.holidays) return null;
+  const h = holidays(new Date(day).getUTCFullYear(), s.state).filter((x) => x.day === day);
+  return h.length ? h.map((x) => x[s.lang]).join(', ') : null;
+}
+export function colorOf(occ: Occ): string { const c = store.calendars.get(occ.ev.calendar_id); return 'c-' + (c ? store.color(c) : 'blue'); }
+
+export function openFromLink(id?: string | null, date?: string | null) {
+  if (date && /^\d{4}-\d\d-\d\d$/.test(date)) set({ date: fromYmd(date), view: 'day', panels: [] });
+  if (!id || !date) return;
+  const d = fromYmd(date), o = store.occurrences(d, d + 864e5, true).find((x) => x.ev.id === id && ymd(x.start) === date);
+  if (o) set({ panels: [{ k: 'details', occ: o }] });
+}
