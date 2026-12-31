@@ -7,7 +7,6 @@ self.addEventListener('activate', (e) => { e.waitUntil(caches.keys().then((k) =>
 self.addEventListener('fetch', (e) => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || !e.request.url.startsWith(self.registration.scope)) return;
-  if (e.request.url.startsWith(self.registration.scope + 'icon-test/')) return; // a page of its own, not the app
   const key = e.request.mode === 'navigate' ? new URL('./', self.registration.scope).href : u.origin + u.pathname;
   e.respondWith(caches.open(CACHE).then((c) => c.match(key)).then((r) => r || fetch(e.request)));
 });

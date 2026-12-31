@@ -1,11 +1,12 @@
 // Called once a minute by the database (see 02_reminders.sql). Sends every reminder that is due.
 import { createClient } from '@supabase/supabase-js';
-import { type BatchCalendar, dueReminders, message } from '../_shared/due.ts';
+import { type BatchCalendar, dueReminders, inZone, message } from '../_shared/due.ts';
 import type { Ev } from '../_shared/recurrence.ts';
+import { type ZoneChoice, zoneAt } from '../_shared/zone.ts';
 import { newVapid, sendPush, type Vapid } from '../_shared/webpush.ts';
 
 interface Sub { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; lang: string }
-interface Batch { secret: string; vapid: Vapid | null; calendars: BatchCalendar[]; events: Ev[]; subs: Sub[] }
+interface Batch { secret: string; vapid: Vapid | null; calendars: BatchCalendar[]; events: Ev[]; subs: Sub[]; zones?: Record<string, ZoneChoice> }
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') || '{}');
@@ -26,7 +27,7 @@ Deno.serve(async (req) => {
 
   const now = Date.now();
   const have = new Set(batch.subs.map((s) => s.user_id));
-  const due = dueReminders(batch.events, batch.calendars, now).filter((d) => have.has(d.user));
+  const due = dueReminders(batch.events, batch.calendars, now).filter((d) => have.has(d.user)).map((d) => inZone(d, zoneAt(batch.zones?.[d.user] ?? {}, now)));
   let sent = 0, failed = 0;
   if (due.length) {
     // Claim first: only the run that inserts the key sends it.

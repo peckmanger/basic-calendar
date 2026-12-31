@@ -3,17 +3,17 @@ import { convert } from '../../supabase/functions/_shared/recurrence.ts';
 import { fitRule, shiftRule } from './rule.ts';
 import { ruleOf } from '../../supabase/functions/_shared/recurrence.ts';
 import type { Attachment, Ev, Occ, Table, Tables } from './types.ts';
-import { dayOf, hashId, toMs, toWall, TZ, uid } from './util.ts';
+import { dayOf, hashId, toMs, toWall, zone, uid } from './util.ts';
 
 export type Scope = 'one' | 'following' | 'all';
 /** start and end are wall times on this device. */
-export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day'>> & { start?: number; end?: number };
+export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'video_url' | 'links' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day'>> & { start?: number; end?: number };
 export type Item = { [T in Table]: { table: T; after: Tables[T] } }[Table];
 export interface Source { events: Map<string, Ev>; overrides(id: string): Ev[]; files(e: Ev): Attachment[] }
 
 export function newEvent(p: Patch & { calendar_id: string; start: number; end: number }): Ev {
   const { start, end, ...rest } = p;
-  return { id: uid(), title: '', notes: '', location: '', lat: null, lng: null, all_day: false, tz: TZ, rrule: null, exdates: [], master_id: null, original_start: null, cancelled: false, reminders: null, edited_at: '', deleted: false, ...rest, start_local: toWall(start), end_local: toWall(end) };
+  return { id: uid(), title: '', notes: '', video_url: '', links: [], location: '', lat: null, lng: null, all_day: false, tz: zone(), rrule: null, exdates: [], master_id: null, original_start: null, cancelled: false, reminders: null, edited_at: '', deleted: false, ...rest, start_local: toWall(start), end_local: toWall(end) };
 }
 const ev = (after: Ev): Item => ({ table: 'events', after });
 const gone = (e: Ev): Item => ev({ ...e, deleted: true });
@@ -26,8 +26,8 @@ function apply(row: Ev, p: Patch, occ: Occ): Ev {
   const out: Ev = { ...row, ...rest };
   if (start !== undefined || end !== undefined || (p.all_day !== undefined && p.all_day !== row.all_day)) {
     const s = start ?? occ.start, e = end ?? s + (occ.end - occ.start);
-    if (out.all_day !== row.all_day) out.tz = TZ;
-    const w = out.all_day ? s : convert(s, TZ, out.tz);
+    if (out.all_day !== row.all_day) out.tz = zone();
+    const w = out.all_day ? s : convert(s, zone(), out.tz);
     out.start_local = toWall(w);
     out.end_local = toWall(w + (e - s));
   }
@@ -127,6 +127,6 @@ export function deleteEvent(src: Source, occ: Occ, scope: Scope): Item[] {
 /** A copy of what is shown on screen: a single event, placed on another day at the same time (or at a given time). */
 export function pasteEvent(src: Source, occ: Occ, day: number, calendar: string): Item[] {
   const s = dayOf(day) + (occ.start - dayOf(occ.start));
-  const e = newEvent({ title: occ.ev.title, notes: occ.ev.notes, location: occ.ev.location, lat: occ.ev.lat, lng: occ.ev.lng, reminders: occ.ev.reminders, all_day: occ.allDay, calendar_id: calendar, start: s, end: s + occ.end - occ.start });
+  const e = newEvent({ title: occ.ev.title, notes: occ.ev.notes, video_url: occ.ev.video_url, links: occ.ev.links, location: occ.ev.location, lat: occ.ev.lat, lng: occ.ev.lng, reminders: occ.ev.reminders, all_day: occ.allDay, calendar_id: calendar, start: s, end: s + occ.end - occ.start });
   return [ev(e), ...adopt(src.files(occ.ev), e)];
 }

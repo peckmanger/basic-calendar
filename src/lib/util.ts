@@ -1,8 +1,12 @@
 import { DAY, toMs, toWall, utcToWall } from '../../supabase/functions/_shared/recurrence.ts';
 export { DAY, MIN, toMs, toWall } from '../../supabase/functions/_shared/recurrence.ts';
 export const HOUR = 36e5;
-export const TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
-export const now = () => utcToWall(Date.now(), TZ);
+export const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin';
+let shown = deviceZone();
+/** The time zone everything is shown and entered in. */
+export const zone = () => shown;
+export const setZone = (tz: string) => { shown = tz; };
+export const now = () => utcToWall(Date.now(), shown);
 export const dayOf = (ms: number) => Math.floor(ms / DAY) * DAY;
 export const today = () => dayOf(now());
 export const ymd = (ms: number) => toWall(ms).slice(0, 10);

@@ -11,7 +11,8 @@ import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
 import { Dialog, Icon, IconBtn, Segs, Switch } from './bits.tsx';
 import { Reminders } from './event.tsx';
 import { Select } from './menu.tsx';
-import { closeAll, colorOf, pop, push, run, set, snack, ui } from './state.ts';
+import { ZoneSettings } from './zones.tsx';
+import { closeAll, colorOf, holColor, pop, push, run, set, snack, ui } from './state.ts';
 
 const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
@@ -35,7 +36,7 @@ export function CalendarList() {
       })}</div>}
       <div class="sech"><h2>{t('cals')}</h2><IconBtn n="plus" s={18} label={t('newCal')} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: null }); }} /></div>
       {mine.map(row)}
-      <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={'box c-hol' + (s.holidays ? ' on' : '')}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button></div>
+      <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={`box ${holColor()}${s.holidays ? ' on' : ''}`}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button><IconBtn n="dots" s={18} label={`${t('edit')}: ${t('hols')}`} onClick={() => { set({ drawer: false }); push({ k: 'holidays' }); }} /></div>
       {shared.length > 0 && <><div class="sech"><h2>{t('sharedCals')}</h2></div>{shared.map(row)}</>}
       <button type="button" class="row setbtn" onClick={() => { set({ drawer: false }); push({ k: 'settings' }); }}><Icon n="sliders" /><span class="grow">{t('settings')}</span></button>
       <SyncLine />
@@ -46,6 +47,21 @@ function SyncLine() {
   const m = !CLOUD ? t('localMode') : !store.online ? t('offline') : store.syncState === 'error' ? t('syncErr') : '';
   return m ? <p class="syncline" role="status"><Icon n="cloud" s={18} />{m}</p> : null;
 }
+
+function Colors({ value, onPick, first }: { value: string; onPick: (c: string) => void; first?: string }) {
+  const names = t('colors').split(',');
+  return <fieldset class="colors"><legend>{t('color')}</legend>{[...(first ? [first] : []), ...COLORS].map((x) => { const n = names[COLORS.indexOf(x)] ?? t('standard'); return <button type="button" key={x} class={'c-' + x} aria-pressed={x === value} aria-label={n} title={n} onClick={() => onPick(x)}>{x === value && <Icon n="check" s={18} w={3} />}</button>; })}</fieldset>;
+}
+export function HolidayDialog() {
+  const s = store.settings;
+  return (
+    <Dialog title={t('hols')} size="small" onClose={pop}>
+      <Colors first="hol" value={s.holidayColor} onPick={(holidayColor) => void store.setSettings({ holidayColor })} />
+      <HolidayState />
+    </Dialog>
+  );
+}
+const HolidayState = () => <div class="fl">{t('germany')}<Select label={t('hols')} value={store.settings.state} items={[{ v: '', l: t('nationwide') }, ...Object.entries(STATES).map(([v, l]) => ({ v, l }))]} onPick={(state) => void store.setSettings({ state })} /></div>;
 
 export function CalendarDialog({ cal }: { cal: Calendar | null }) {
   const live = cal ? store.calendars.get(cal.id) ?? cal : null, own = !live || store.role(live) === 'owner', s = store.settings;
@@ -74,7 +90,7 @@ export function CalendarDialog({ cal }: { cal: Calendar | null }) {
     <Dialog title={live ? (own ? t('editCal') : live.name) : t('newCal')} onClose={pop} head={<button type="submit" form="cal" class="prim">{t('save')}</button>}>
       <form id="cal" onSubmit={save}>
         {own ? <label class="fl">{t('name')}<input class="inp" required maxLength={200} value={c.name} onInput={(e) => setC({ ...c, name: e.currentTarget.value })} /></label> : <p class="sub">{t('ownerIs', live!.owner_email)} · {t(store.role(live!) === 'viewer' ? 'viewer' : 'editor')}</p>}
-        <fieldset class="colors"><legend>{t('color')}</legend>{COLORS.map((x, i) => <button type="button" key={x} class={'c-' + x} aria-pressed={x === color} aria-label={t('colors').split(',')[i]} title={t('colors').split(',')[i]} onClick={() => setColor(x)}>{x === color && <Icon n="check" s={18} w={3} />}</button>)}</fieldset>
+        <Colors value={color} onPick={setColor} />
         {own && <><h3>{t('remind')}</h3><p class="sub">{t('remTimed')}</p><Reminders allDay={false} value={c.reminders} onChange={(reminders) => setC({ ...c, reminders })} /><p class="sub">{t('remAll')}</p><Reminders allDay value={c.reminders_all_day} onChange={(reminders_all_day) => setC({ ...c, reminders_all_day })} /></>}
         {live && CLOUD && <Switch on={!s.muted.includes(c.id)} label={t('notifyMe')} onChange={() => void store.setSettings({ muted: flip(s.muted, c.id) })} />}
       </form>
@@ -137,7 +153,8 @@ export function SettingsDialog() {
       <div class="srow"><span>{t('dark')}</span><Segs label={t('dark')} items={[['auto', t('dAuto')], ['light', t('dOff')], ['dark', t('dOn')]]} value={s.theme} onPick={(theme) => void store.setSettings({ theme })} /></div>
       <div class="srow"><span>{t('monthDir')}</span><Segs label={t('monthDir')} items={[['y', t('dirY')], ['x', t('dirX')]]} value={s.monthScroll} onPick={(monthScroll) => void store.setSettings({ monthScroll })} /></div>
       <Switch on={s.holidays} label={t('hols')} sub={t('germany')} onChange={(holidays) => void store.setSettings({ holidays })} />
-      {s.holidays && <Select label={t('hols')} value={s.state} items={[{ v: '', l: t('nationwide') }, ...Object.entries(STATES).map(([v, l]) => ({ v, l }))]} onPick={(state) => void store.setSettings({ state })} />}
+      {s.holidays && <HolidayState />}
+      <ZoneSettings />
       <h3>{t('notif')}</h3>
       {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
         : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}
@@ -157,7 +174,7 @@ export function search(q: string, cal: string): { up: Occ[]; past: Occ[] } {
   const words = fold(q).split(/\s+/).filter(Boolean), td = today(), all = store.occurrences(td - 5 * 365 * DAY, td + 2 * 365 * DAY, true);
   const hit = all.filter((o) => {
     if (cal && o.ev.calendar_id !== cal) return false;
-    const c = store.calendars.get(o.ev.calendar_id), hay = fold(`${o.ev.title} ${o.ev.location} ${o.ev.notes} ${c?.name} ${store.files(o.ev).map((a) => a.file_name).join(' ')} ${f(o.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`);
+    const c = store.calendars.get(o.ev.calendar_id), hay = fold(`${o.ev.title} ${o.ev.location} ${o.ev.notes} ${o.ev.video_url} ${o.ev.links.map((l) => `${l.title} ${l.url}`).join(' ')} ${c?.name} ${store.files(o.ev).map((a) => a.file_name).join(' ')} ${f(o.start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}`);
     return words.every((w) => hay.includes(w));
   });
   const once = (l: Occ[], seen: Set<string>) => l.filter((o) => { const k = o.masterId ?? o.ev.id; if (seen.has(k)) return false; seen.add(k); return true; });

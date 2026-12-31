@@ -10,7 +10,7 @@ export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
 export interface Draft { start: number; end: number; allDay: boolean }
 export type Panel =
   | { k: 'details'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
-  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'search' };
+  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' };
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
@@ -22,6 +22,8 @@ export const onUi = (f: () => void) => { subs.add(f); return () => { subs.delete
 export function set(p: Partial<typeof ui>) {
   Object.assign(ui, p);
   if (p.view) localStorage.setItem('basic-calendar:view', p.view);
+  // Open windows about an event keep the zone they were opened in, so that no time is read in one zone and saved in another.
+  if (p.panels) store.holdZone(p.panels.some((x) => x.k === 'editor' || x.k === 'details' || x.k === 'scope'));
   for (const f of subs) f();
 }
 export const push = (p: Panel) => set({ panels: [...ui.panels, p], snack: null });
@@ -66,7 +68,11 @@ export function holidayOn(day: number): string | null {
   const h = holidays(new Date(day).getUTCFullYear(), s.state).filter((x) => x.day === day);
   return h.length ? h.map((x) => x[s.lang]).join(', ') : null;
 }
-export function colorOf(occ: Occ): string { const c = store.calendars.get(occ.ev.calendar_id); return 'c-' + (c ? store.color(c) : 'blue'); }
+/** The colour, plus a mark for events from other people's calendars. */
+export function colorOf(occ: Occ): string { const c = store.calendars.get(occ.ev.calendar_id); return 'c-' + (c ? store.color(c) + (store.shared(c) ? ' shared' : '') : 'blue'); }
+export const holColor = () => 'c-' + store.settings.holidayColor;
+/** For the number of a holiday: takes the chosen colour, if there is one. */
+export const holText = () => (store.settings.holidayColor === 'hol' ? ' hol' : ' hol hc ' + holColor());
 
 export function openFromLink(id?: string | null, date?: string | null) {
   if (date && /^\d{4}-\d\d-\d\d$/.test(date)) set({ date: fromYmd(date), view: 'day', panels: [] });

@@ -1,4 +1,4 @@
-import { type Ev, expand, MIN, wallToUtc } from './recurrence.ts';
+import { type Ev, expand, MIN, utcToWall, wallToUtc } from './recurrence.ts';
 
 export interface BatchCalendar { id: string; name: string; reminders: number[]; reminders_all_day: number[]; users: string[] }
 export interface Due { key: string; user: string; ev: Ev; calendar: string; start: number; utc: number; minutes: number }
@@ -28,6 +28,9 @@ export function dueReminders(events: Ev[], calendars: BatchCalendar[], now: numb
   }
   return out;
 }
+
+/** The same reminder with its time in the zone the person is using. */
+export const inZone = (d: Due, tz: string | null): Due => (tz && !d.ev.all_day ? { ...d, start: utcToWall(d.utc, tz) } : d);
 
 export function message(d: Due, lang: string, now: number): { title: string; body: string } {
   const de = lang !== 'en', loc = de ? 'de-DE' : 'en-GB';

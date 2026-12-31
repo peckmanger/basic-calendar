@@ -5,8 +5,9 @@ import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, HOUR, MIN, monday, month1, now, today, wd, weekNo } from '../lib/util.ts';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
+import { readCall } from '../lib/video.ts';
 import { useEndless } from './scroll.ts';
-import { colorOf, holidayOn, moveOcc, push, set, tapSlot, ui } from './state.ts';
+import { colorOf, holColor, holidayOn, holText, moveOcc, push, set, tapSlot, ui } from './state.ts';
 
 const px = (n: number) => n + 'px';
 const open = (occ: Occ) => () => { if (!justDragged()) push({ k: 'details', occ }); };
@@ -17,9 +18,9 @@ const lastDay = (o: Occ) => Math.max(dayOf(o.start), dayOf(o.end - 1));
 const withGhost = (l: Occ[], g: Ghost | null) => (g ? l.map((o) => (o.key === g.key ? { ...o, start: g.start, end: g.end } : o)) : l);
 
 function useNow() {
-  const [n, setN] = useState(now);
-  useEffect(() => { const i = setInterval(() => setN(now()), 20000); return () => clearInterval(i); }, []);
-  return n;
+  const [, tick] = useState(0);
+  useEffect(() => { const i = setInterval(() => tick((n) => n + 1), 20000); return () => clearInterval(i); }, []);
+  return now(); // read afresh, so a change of time zone shows at once
 }
 
 interface Bar { occ: Occ | null; hol?: string; a: number; b: number; lane: number; cutL: boolean; cutR: boolean }
@@ -55,7 +56,7 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
       {days.map((d, i) => {
         const out = month1(d) !== first, one = new Date(d).getUTCDate() === 1, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
         return (
-          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? ' hol' : '')} onClick={() => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else set({ date: d, view: 'day' }); }}>
+          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={() => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else set({ date: d, view: 'day' }); }}>
             <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); set({ date: d, view: 'day' }); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
             {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); set({ date: d, view: 'day' }); }}>{t('more', hidden)}</button>}
           </div>
@@ -63,7 +64,7 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
       })}
       {b.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= limit[i]) return false; return true; }).map((x) => {
         const o = x.occ, st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + x.lane * lane), height: px(lane - 2) };
-        if (!o) return <div key={'h' + x.a} class="chip c-hol" style={st} title={x.hol}>{x.hol}</div>;
+        if (!o) return <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
         const timed = wide && !long(o);
         return (
           <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
@@ -190,7 +191,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
       <div class="ghead">
         <span class="gut kw">{n === 7 ? `${t('kw')} ${weekNo(start)}` : ''}</span>
         {days.map((d) => (
-          <button type="button" key={d} class={'gd' + (d === td ? ' now' : '') + (holidayOn(d) ? ' hol' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => set({ date: d, view: 'day' })}><small>{fWd(d)}</small><b>{new Date(d).getUTCDate()}</b></button>
+          <button type="button" key={d} class={'gd' + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => set({ date: d, view: 'day' })}><small>{fWd(d)}</small><b>{new Date(d).getUTCDate()}</b></button>
         ))}
       </div>
       <div class="allday" style={{ height: px(rows * 24 + 5) }}>
@@ -199,7 +200,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
           {days.map((d) => <div key={d} class="adc" data-day={d} onClick={() => !justDragged() && tapSlot({ start: d, end: d + DAY, allDay: true })} />)}
           {top.map((x) => {
             const st = { left: `calc(${(x.a / n) * 100}% + 1px)`, width: `calc(${((x.b - x.a + 1) / n) * 100}% - 4px)`, top: px(x.lane * 24 + 1) };
-            return x.occ ? <button type="button" key={x.occ.key} class={`chip ${colorOf(x.occ)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === x.occ.key ? ' drag' : ''}`} style={st} aria-label={label(x.occ)} onClick={open(x.occ)} onPointerDown={drag(x.occ, 'move', false)}>{x.occ.ev.title || t('untitled')}</button> : <div key={'h' + x.a} class="chip c-hol" style={st} title={x.hol}>{x.hol}</div>;
+            return x.occ ? <button type="button" key={x.occ.key} class={`chip ${colorOf(x.occ)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === x.occ.key ? ' drag' : ''}`} style={st} aria-label={label(x.occ)} onClick={open(x.occ)} onPointerDown={drag(x.occ, 'move', false)}>{x.occ.ev.title || t('untitled')}</button> : <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
           })}
         </div>
       </div>
@@ -217,6 +218,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
                     <b>{o.ev.title || t('untitled')}</b>
                     {(h > 34 || of === 1) && <span>{ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start)}</span>}
                     {h > 54 && o.ev.location && <span class="lo">{o.ev.location}</span>}
+                    {h > (o.ev.location ? 72 : 54) && o.ev.video_url && <span class="lo">{readCall(o.ev.video_url)?.service || t('video')}</span>}
                     {can(o) && o.end <= d + DAY && h > 20 && <i class="rs" onPointerDown={drag(o, 'resize', true)} />}
                   </button>
                 );
@@ -240,7 +242,7 @@ export function MiniMonth({ month, sel, busy, onDay, title, min = -Infinity, row
         {Array.from({ length: rows * 7 }, (_, i) => {
           const d = start + i * DAY, out = month1(d) !== month, k = busy && !out ? Math.min(2, busy.get(d) ?? 0) : 0;
           if (out && busy) return <span key={d} class="md" />;
-          return <button type="button" key={d} disabled={d < min} class={`md h${k}${out ? ' out' : ''}${d === td ? ' now' : ''}${d === sel ? ' sel' : ''}${holidayOn(d) ? ' hol' : ''}`} aria-label={f(d, { day: 'numeric', month: 'long', year: 'numeric' }) + (busy?.get(d) ? `, ${busy.get(d)}` : '')} onClick={() => onDay(d)}>{new Date(d).getUTCDate()}</button>;
+          return <button type="button" key={d} disabled={d < min} class={`md h${k}${out ? ' out' : ''}${d === td ? ' now' : ''}${d === sel ? ' sel' : ''}${holidayOn(d) ? holText() : ''}`} aria-label={f(d, { day: 'numeric', month: 'long', year: 'numeric' }) + (busy?.get(d) ? `, ${busy.get(d)}` : '')} onClick={() => onDay(d)}>{new Date(d).getUTCDate()}</button>;
         })}
       </div>
     </div>

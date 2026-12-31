@@ -7,7 +7,8 @@ import { addMonths, dayOf, DAY, HOUR, month1, now, today, weekNo } from '../lib/
 import { Auth } from './auth.tsx';
 import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
 import { Details, Editor, ScopeDialog } from './event.tsx';
-import { CalendarDialog, CalendarList, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { CalendarDialog, CalendarList, HolidayDialog, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { ZoneBar, ZoneButton, ZoneDialog, ZonePicker, zoneShown } from './zones.tsx';
 import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
 import { MiniMonth, Month, Pages, Year } from './views.tsx';
 
@@ -21,7 +22,8 @@ export function App() {
   useStore();
   const [, tick] = useState(0), wide = useMedia('(min-width: 900px)'), s = store.settings;
   useEffect(() => onUi(() => tick((x) => x + 1)), []);
-  useEffect(() => applyTheme(s.theme), [s.theme]);
+  useEffect(() => { const c = () => store.checkZone(), i = setInterval(c, 30000); document.addEventListener('visibilitychange', c); return () => { clearInterval(i); document.removeEventListener('visibilitychange', c); }; }, []);
+  useEffect(() => { if (store.ready) applyTheme(s.theme); }, [s.theme, store.ready]);
   useEffect(() => { document.documentElement.lang = s.lang; document.documentElement.dataset.look = s.look; document.title = t('app'); }, [s.lang, s.look]);
   if (!store.ready || !sync.checked && !sync.showApp) return <div class="boot"><Logo s={64} /></div>;
   if (!sync.showApp) return <Auth />;
@@ -38,6 +40,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
   const mon = f(date, { month: 'long' }), yr = String(new Date(date).getUTCFullYear()), same = yr === String(new Date(now()).getUTCFullYear());
   const segs = <Segs label={t('cals')} items={views} value={view} onPick={(v) => set({ view: v })} />;
   const isNow = view === 'month' ? month1(date) === month1(today()) : view === 'year' ? same : date === today();
+  const tight = glass && zoneShown(); // four buttons beside the big title
   const toToday = () => set({ date: today(), jump: ui.jump + 1 });
   return (
     <div class={'app' + (wide ? ' wide' : ' phone')}>
@@ -45,20 +48,21 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
         <header class="top">
           <IconBtn n="menu" s={24} label={t('menu')} onClick={() => set({ side: !ui.side })} /><Logo /><span class="brand">{t('app')}</span>
           <button type="button" class="outl" onClick={toToday}>{t('today')}</button><IconBtn n="l" label={t('prev')} onClick={() => go(-1)} /><IconBtn n="r" label={t('next')} onClick={() => go(1)} />
-          <h1>{view === 'year' ? yr : view === 'day' ? f(date, { day: 'numeric', month: 'long', year: 'numeric' }) : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}
+          <h1>{view === 'year' ? yr : view === 'day' ? f(date, { day: 'numeric', month: 'long', year: 'numeric' }) : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}<ZoneButton wide />
           <button type="button" class="sfield" onClick={() => push({ k: 'search' })}><Icon n="search" s={20} />{t('search')}</button>{segs}
         </header>
       ) : (
         <>
           <header class="top">
             {!glass && <IconBtn n="menu" s={24} label={t('cals')} onClick={() => set({ drawer: true })} />}
-            <h1><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : mon}{!(same || view === 'year') || glass && view !== 'year' ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
-            <div class="tbtns"><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
+            <h1><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : tight && !same ? f(date, { month: 'short' }) : mon}{view !== 'year' && (!same || glass && !tight) ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
+            <div class="tbtns"><ZoneButton wide={false} /><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
               <button type="button" class={'ib tod' + (isNow ? '' : ' away')} aria-label={t('today')} onClick={toToday}><i>{new Date(today()).getUTCDate()}</i></button></div>
           </header>
           {!glass && <div class="vbar">{segs}</div>}
         </>
       )}
+      <ZoneBar />
       <div class="body">
         {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => set({ date: d })} /><CalendarList /></aside>}
         <main key={view} class={'v-' + view}>
@@ -67,7 +71,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
       {!wide && ui.drawer && <Drawer />}
-      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
       <Bars />
     </div>
   );
