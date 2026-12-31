@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { fDay, f, fTime, t } from '../lib/i18n.ts';
-import { knownPlaces, mapUrl, type Place, placeText, searchPlaces } from '../lib/places.ts';
+import { knownPlaces, mapTarget, mapUrl, type Place, placeText, searchPlaces } from '../lib/places.ts';
 import { quickAdd } from '../lib/quickadd.ts';
 import { describe, type Freq, isLast, nthOf, parseRule, type Rule, ruleText, WD } from '../lib/rule.ts';
 import { editEvent, newEvent, type Item, type Patch } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
-import { DAY, dayOf, fromYmd, hashId, hm, HOUR, MIN, now, wd, ymd } from '../lib/util.ts';
+import { DAY, dayOf, fromYmd, hashId, HOUR, now, wd, ymd } from '../lib/util.ts';
 import { Dialog, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
+import { MapPreview } from './map.tsx';
+import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope } from './state.ts';
 
 export function remText(m: number, allDay: boolean): string {
@@ -23,7 +25,7 @@ export function Reminders({ value, allDay, onChange }: { value: number[]; allDay
     <div class="chips">
       {value.length === 0 && <span class="sub">{t('remNone')}</span>}
       {value.map((m) => <span class="tag" key={m}>{remText(m, allDay)}<button type="button" aria-label={`${t('remove')}: ${remText(m, allDay)}`} onClick={() => onChange(value.filter((x) => x !== m))}><Icon n="x" s={15} /></button></span>)}
-      {value.length < 5 && <select class="tag add" aria-label={t('remAdd')} value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ''; if (v) onChange([...value, +v].sort((a, b) => a - b)); }}><option value="">+ {t('remind')}</option>{opts.map((m) => <option key={m} value={m}>{remText(m, allDay)}</option>)}</select>}
+      {value.length < 5 && <Select cls="tag add" face={`+ ${t('remind')}`} label={t('remAdd')} value="" items={opts.map((m) => ({ v: String(m), l: remText(m, allDay) }))} onPick={(v) => onChange([...value, +v].sort((a, b) => a - b))} />}
     </div>
   );
 }
@@ -45,7 +47,8 @@ export function Details({ occ }: { occ: Occ }) {
       {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push({ k: 'editor', occ })} />}
     </span>}>
       <div class={'dt ' + colorOf(occ)}><i class="sq" /><div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
-      {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} target="_blank" rel="noopener" aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
+      {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
+      <MapPreview location={e.location} lat={e.lat} lng={e.lng} />
       {e.notes && <div class="row top"><Icon n="notes" /><p class="grow pre">{e.notes}</p></div>}
       {rem.length > 0 && <div class="row"><Icon n="bell" /><span class="grow">{rem.map((m) => remText(m, occ.allDay)).join(', ')}</span></div>}
       {files.length > 0 && <div class="row top"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
@@ -65,18 +68,16 @@ function RepeatEditor({ value, start, onChange }: { value: string | null; start:
   const nths = [nthOf(start), ...(isLast(start) && nthOf(start) !== -1 ? [-1] : [])];
   return (
     <>
-      <select class="inp" aria-label={t('repeat')} value={cur} onChange={(e) => { const v = e.currentTarget.value; if (v === 'c') { setCustom(true); if (!value) onChange(mk({ byday: [wd(start)] })); } else { setCustom(false); onChange(presets.find((p) => p[0] === v)![1]); } }}>
-        {presets.map((p) => <option key={p[0]} value={p[0]}>{p[2]}</option>)}<option value="c">{value && !hit ? describe(value) : t('rCustom')}</option>
-      </select>
+      <Select label={t('repeat')} value={cur} items={[...presets.map((p) => ({ v: p[0], l: p[2] })), { v: 'c', l: value && !hit ? describe(value) : t('rCustom') }]} onPick={(v) => { if (v === 'c') { setCustom(true); if (!value) onChange(mk({ byday: [wd(start)] })); } else { setCustom(false); onChange(presets.find((p) => p[0] === v)![1]); } }} />
       {cur === 'c' && r && (
         <div class="custom">
           <div class="line"><span>{t('every')}</span><input class="inp num" type="number" min={1} max={99} aria-label={t('every')} value={r.interval} onChange={(e) => up({ interval: Math.max(1, Math.min(99, +e.currentTarget.value || 1)) })} />
-            <select class="inp" aria-label={t('repeat')} value={r.freq} onChange={(e) => { const q = e.currentTarget.value as Freq; up({ freq: q, nth: null, byday: q === 'WEEKLY' ? [wd(start)] : [] }); }}>{units.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
+            <Select label={t('repeat')} value={r.freq} items={units.map(([v, l]) => ({ v, l }))} onPick={(v) => { const q = v as Freq; up({ freq: q, nth: null, byday: q === 'WEEKLY' ? [wd(start)] : [] }); }} /></div>
           {r.freq === 'WEEKLY' && <div class="wdays">{WD.map((_, d) => { const on = r.byday.includes(d) || (!r.byday.length && d === wd(start)); return <button type="button" key={d} aria-pressed={on} aria-label={long(d)} disabled={d === wd(start)} onClick={() => { const s = new Set(r.byday.length ? r.byday : [wd(start)]); if (s.has(d)) s.delete(d); else s.add(d); up({ byday: [...s] }); }}>{long(d).slice(0, 2)}</button>; })}</div>}
-          {r.freq === 'MONTHLY' && <select class="inp" aria-label={t('rMonthly')} value={r.nth ?? 0} onChange={(e) => { const v = +e.currentTarget.value; up(v ? { nth: v, byday: [wd(start)] } : { nth: null, byday: [] }); }}><option value={0}>{t('onDay', new Date(start).getUTCDate())}</option>{nths.map((x) => <option key={x} value={x}>{t('onNth', t(x === -1 ? 'nthL' : (`nth${x}` as 'nth1')), long(wd(start)))}</option>)}</select>}
+          {r.freq === 'MONTHLY' && <Select label={t('rMonthly')} value={String(r.nth ?? 0)} items={[{ v: '0', l: t('onDay', new Date(start).getUTCDate()) }, ...nths.map((x) => ({ v: String(x), l: t('onNth', t(x === -1 ? 'nthL' : (`nth${x}` as 'nth1')), long(wd(start))) }))]} onPick={(v) => up(+v ? { nth: +v, byday: [wd(start)] } : { nth: null, byday: [] })} />}
           <div class="line"><span>{t('rEnd')}</span>
-            <select class="inp" aria-label={t('rEnd')} value={r.count ? 'c' : r.until ? 'u' : 'n'} onChange={(e) => { const v = e.currentTarget.value; up({ count: v === 'c' ? 10 : null, until: v === 'u' ? ymd(start + 90 * DAY) : null }); }}><option value="n">{t('eNever')}</option><option value="u">{t('eUntil')}</option><option value="c">{t('eCount')}</option></select>
-            {r.until && <input class="inp" type="date" aria-label={t('eUntil')} value={r.until} min={ymd(start)} onChange={(e) => e.currentTarget.value && up({ until: e.currentTarget.value, count: null })} />}
+            <Select label={t('rEnd')} value={r.count ? 'c' : r.until ? 'u' : 'n'} items={[{ v: 'n', l: t('eNever') }, { v: 'u', l: t('eUntil') }, { v: 'c', l: t('eCount') }]} onPick={(v) => up({ count: v === 'c' ? 10 : null, until: v === 'u' ? ymd(start + 90 * DAY) : null })} />
+            {r.until && <DateField label={t('eUntil')} value={fromYmd(r.until)} min={dayOf(start)} onPick={(d) => up({ until: ymd(d), count: null })} />}
             {r.count && <><input class="inp num" type="number" min={1} max={999} aria-label={t('eCount')} value={r.count} onChange={(e) => up({ count: Math.max(1, Math.min(999, +e.currentTarget.value || 1)), until: null })} /><span>{t('times')}</span></>}</div>
         </div>
       )}
@@ -170,8 +171,8 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     else if (occ.masterId) push({ k: 'scope', title: t('scopeEdit') + '\u0000', run: go });
     else go('all');
   };
-  const dateIn = (x: number, on: (n: number) => void, lab: string, min?: string) => <input class="inp" type="date" required aria-label={lab} value={ymd(x)} min={min} onChange={(e) => e.currentTarget.value && on(fromYmd(e.currentTarget.value))} />;
-  const timeIn = (x: number, on: (n: number) => void, lab: string) => <input class="inp tmi" type="time" required aria-label={lab} value={hm(x)} onChange={(e) => { const [h, m] = e.currentTarget.value.split(':').map(Number); if (isFinite(h + m)) on(dayOf(x) + h * HOUR + m * MIN); }} />;
+  const dateIn = (x: number, on: (n: number) => void, lab: string, min?: number) => <DateField label={lab} value={x} min={min} onPick={on} />;
+  const timeIn = (x: number, on: (n: number) => void, lab: string) => <TimeField label={lab} value={x} onPick={(ms) => on(dayOf(x) + ms)} />;
   return (
     <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
@@ -179,11 +180,11 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}
         <Switch on={v.allDay} label={t('allDay')} onChange={setAll} />
         <div class="line dates"><span>{t('starts')}</span>{dateIn(v.start, (d) => setStart(d + (v.start - dayOf(v.start))), t('starts'))}{!v.allDay && timeIn(v.start, setStart, t('starts'))}</div>
-        <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), ymd(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
+        <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), dayOf(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
         {err && <p class="err" role="alert">{err}</p>}
         <div class="fr"><Icon n="repeat" /><div class="grow"><RepeatEditor value={v.rrule} start={v.start} onChange={(r) => byHand({ start: v.start, end: v.end, allDay: v.allDay, loc: v.loc, rrule: r })} /></div></div>
-        <div class="fr"><Icon n="pin" /><LocationField value={v.loc} onChange={(loc) => up({ loc })} /></div>
-        <div class="fr"><i class={'sq c-' + (cal ? store.color(cal) : 'blue')} /><select class="inp grow" aria-label={t('cal')} value={v.cal} onChange={(e) => up({ cal: e.currentTarget.value })}>{editable.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></div>
+        <div class="fr"><Icon n="pin" /><div class="grow"><LocationField value={v.loc} onChange={(loc) => up({ loc })} /><MapPreview {...v.loc} /></div></div>
+        <div class="fr"><i class={'sq c-' + (cal ? store.color(cal) : 'blue')} /><Select cls="inp grow" label={t('cal')} value={v.cal} items={editable.map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={(x) => up({ cal: x })} /></div>
         <div class="fr"><Icon n="bell" /><div class="grow"><Reminders value={rem} allDay={v.allDay} onChange={(r) => up({ rem: r })} />{v.rem && <button type="button" class="link" onClick={() => up({ rem: null })}>{t('remDefault')}</button>}</div></div>
         <div class="fr"><Icon n="notes" /><textarea class="inp grow" rows={3} aria-label={t('notes')} placeholder={t('notes')} value={s.notes} maxLength={20000} onInput={(e) => up({ notes: e.currentTarget.value })} /></div>
         <div class="fr"><Icon n="clip" /><div class="grow">

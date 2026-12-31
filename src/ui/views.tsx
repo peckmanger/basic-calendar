@@ -1,9 +1,11 @@
+import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { f, fTime, fWd, t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, HOUR, MIN, monday, month1, now, today, wd, weekNo } from '../lib/util.ts';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
+import { useEndless } from './scroll.ts';
 import { colorOf, holidayOn, moveOcc, push, set, tapSlot, ui } from './state.ts';
 
 const px = (n: number) => n + 'px';
@@ -36,48 +38,105 @@ function bars(days: number[], occs: Occ[]): Bar[] {
 }
 const sortDay = (l: Occ[]) => [...l].sort((a, b) => +long(b) - +long(a) || (long(a) ? b.end - b.start - (a.end - a.start) : 0) || a.start - b.start);
 
-export function Month({ date, wide }: { date: number; wide: boolean }) {
-  const first = month1(date), start = monday(first), rows = Math.ceil((wd(first) + (month1(date, 1) - first) / DAY) / 7);
-  const ref = useRef<HTMLDivElement>(null), [h, setH] = useState(0), [ghost, setGhost] = useState<Ghost | null>(null);
-  useLayoutEffect(() => { const el = ref.current!, r = new ResizeObserver(() => setH(el.clientHeight)); r.observe(el); setH(el.clientHeight); return () => r.disconnect(); }, []);
-  const occs = sortDay(withGhost(store.occurrences(start, start + rows * 7 * DAY), ghost));
-  const lane = wide ? 21 : 18, head = wide ? 32 : 29, max = Math.max(1, Math.floor((h / rows - head - 2) / lane)), td = today();
+// Weeks from 1950 to 2100, one row each.
+const W0 = monday(Date.UTC(1950, 0, 1)), WEEKS = Math.floor((Date.UTC(2100, 0, 1) - W0) / (7 * DAY));
+const rowOf = (d: number) => Math.max(0, Math.min(WEEKS - 6, Math.round((monday(d) - W0) / (7 * DAY))));
+/** The date to keep while scrolling: today if it is in view, otherwise the first day. */
+const inside = (from: number, to: number) => { const td = today(); return td >= from && td < to ? td : from; };
+
+/** One row of the month view. */
+function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: number; top: number; h: number; first: number; wide: boolean; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
+  const lane = wide ? 21 : 18, head = wide ? 32 : 29, max = Math.max(1, Math.floor((h - head - 2) / lane)), td = today();
+  const days = Array.from({ length: 7 }, (_, i) => W0 + (r * 7 + i) * DAY), b = bars(days, occs);
+  const count = days.map((_, i) => b.filter((x) => x.a <= i && x.b >= i).length);
+  const limit = days.map((_, i) => (count[i] > max || b.some((x) => x.a <= i && x.b >= i && x.lane >= max) ? max - 1 : max));
   return (
-    <div class="month">
-      <div class="wds" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span key={i}>{wide ? fWd(start + i * DAY) : f(start + i * DAY, { weekday: 'narrow' })}</span>)}</div>
-      <div class="weeks" ref={ref}>
-        {Array.from({ length: rows }, (_, r) => {
-          const days = Array.from({ length: 7 }, (_, i) => start + (r * 7 + i) * DAY), b = bars(days, occs);
-          const count = days.map((_, i) => b.filter((x) => x.a <= i && x.b >= i).length);
-          const limit = days.map((_, i) => (count[i] > max || b.some((x) => x.a <= i && x.b >= i && x.lane >= max) ? max - 1 : max));
-          return (
-            <div class="wk" key={r}>
-              {days.map((d, i) => {
-                const out = month1(d) !== first, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
-                return (
-                  <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? ' hol' : '')} onClick={() => { if (justDragged()) return; if (ui.clip) tapSlot({ start: d, end: d + DAY, allDay: true }); else if (wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else set({ date: d, view: 'day' }); }}>
-                    <button type="button" class="dn" aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); set({ date: d, view: 'day' }); }}>{new Date(d).getUTCDate()}</button>
-                    {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); set({ date: d, view: 'day' }); }}>{t('more', hidden)}</button>}
-                  </div>
-                );
-              })}
-              {b.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= limit[i]) return false; return true; }).map((x) => {
-                const o = x.occ, st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + x.lane * lane), height: px(lane - 2) };
-                if (!o) return <div key={'h' + x.a} class="chip c-hol" style={st} title={x.hol}>{x.hol}</div>;
-                const timed = wide && !long(o);
-                return (
-                  <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
-                    onPointerDown={(e) => can(o) && startDrag({ occ: store.occurrences(start, start + rows * 7 * DAY).find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
-                    {timed && <i class="dot" />}{timed && <span class="tm">{fTime(o.start)}</span>}{o.ev.title || t('untitled')}
-                  </button>
-                );
-              })}
-            </div>
-          );
-        })}
-      </div>
+    <div class="wk" style={{ top: px(top), height: px(h) }}>
+      {days.map((d, i) => {
+        const out = month1(d) !== first, one = new Date(d).getUTCDate() === 1, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
+        return (
+          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? ' hol' : '')} onClick={() => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else set({ date: d, view: 'day' }); }}>
+            <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); set({ date: d, view: 'day' }); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
+            {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); set({ date: d, view: 'day' }); }}>{t('more', hidden)}</button>}
+          </div>
+        );
+      })}
+      {b.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= limit[i]) return false; return true; }).map((x) => {
+        const o = x.occ, st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + x.lane * lane), height: px(lane - 2) };
+        if (!o) return <div key={'h' + x.a} class="chip c-hol" style={st} title={x.hol}>{x.hol}</div>;
+        const timed = wide && !long(o);
+        return (
+          <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
+            onPointerDown={(e) => can(o) && startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
+            {timed && <i class="dot" />}{timed && <span class="tm">{fTime(o.start)}</span>}{o.ev.title || t('untitled')}
+          </button>
+        );
+      })}
     </div>
   );
+}
+const DayNames = ({ wide }: { wide: boolean }) => <div class="wds" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span key={i}>{wide ? fWd(W0 + i * DAY) : f(W0 + i * DAY, { weekday: 'narrow' })}</span>)}</div>;
+/** Height inside the padding, kept up to date. */
+function useHeight(ref: RefObject<HTMLElement | null>) {
+  const [h, setH] = useState(0);
+  useLayoutEffect(() => { const el = ref.current!, m = () => setH(el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom)), r = new ResizeObserver(m); r.observe(el); m(); return () => r.disconnect(); }, []);
+  return h;
+}
+
+export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store.settings.monthScroll === 'x' ? <MonthPages key="x" date={date} wide={wide} /> : <MonthList key="y" date={date} wide={wide} />);
+
+/** Up and down: the weeks run on without a break. */
+function MonthList({ date, wide }: { date: number; wide: boolean }) {
+  const first = month1(date), ref = useRef<HTMLDivElement>(null), h = Math.floor(useHeight(ref) / 6), [ghost, setGhost] = useState<Ghost | null>(null);
+  const at = useEndless({ ref, axis: 'y', size: h, first: rowOf(first), jump: ui.jump, near: 7, onUser: (pos) => {
+    // The month that fills most of the screen gives the title.
+    const m = month1(W0 + (Math.round(pos) + 2) * 7 * DAY + 3 * DAY);
+    if (m !== month1(ui.date)) set({ date: inside(m, month1(m, 1)) });
+    return rowOf(month1(ui.date));
+  } });
+  const r0 = Math.max(0, at - 2), r1 = Math.min(WEEKS, at + 9), from = W0 + (Math.floor(at / 8) * 8 - 8) * 7 * DAY;
+  const base = h ? store.occurrences(from, from + 32 * 7 * DAY) : [], occs = useMemo(() => sortDay(withGhost(base, ghost)), [base, ghost]);
+  return (
+    <div class="month">
+      <DayNames wide={wide} />
+      <div class="weeks" ref={ref}><div class="tall" style={{ height: px(WEEKS * h) }}>
+        {h > 0 && Array.from({ length: r1 - r0 }, (_, x) => r0 + x).map((r) => <Week key={r} r={r} top={r * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}
+      </div></div>
+    </div>
+  );
+}
+
+/** Left and right: one month per page. */
+const monthNo = (d: number) => { const x = new Date(d); return (x.getUTCFullYear() - 1950) * 12 + x.getUTCMonth(); };
+function MonthPages({ date, wide }: { date: number; wide: boolean }) {
+  return <div class="month"><DayNames wide={wide} /><Pager k={monthNo(date)} count={1800} base={0} wheel="any" onPage={(p) => { const m = Date.UTC(1950, p, 1); set({ date: inside(m, month1(m, 1)) }); }} now={() => monthNo(ui.date)} page={(i) => <MonthPage first={Date.UTC(1950, i, 1)} wide={wide} />} /></div>;
+}
+function MonthPage({ first, wide }: { first: number; wide: boolean }) {
+  const ref = useRef<HTMLDivElement>(null), rows = Math.ceil((wd(first) + (month1(first, 1) - first) / DAY) / 7), h = useHeight(ref) / rows, [ghost, setGhost] = useState<Ghost | null>(null);
+  const r0 = Math.round((monday(first) - W0) / (7 * DAY)), base = store.occurrences(monday(first), monday(first) + rows * 7 * DAY), occs = sortDay(withGhost(base, ghost));
+  return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => <Week key={i} r={r0 + i} top={i * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
+}
+
+/** Pages side by side: swipe, or scroll sideways, to go on. */
+function Pager({ k, count, base, wheel, now, onPage, page }: { k: number; count: number; base: number; wheel: 'any' | 'head'; now: () => number; onPage: (p: number) => void; page: (i: number, active: boolean) => ComponentChildren }) {
+  const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0), turned = useRef(0), cb = useRef({ now, onPage });
+  cb.current = { now, onPage };
+  useLayoutEffect(() => { const el = ref.current!, r = new ResizeObserver(() => setW(el.clientWidth)); r.observe(el); setW(el.clientWidth); return () => r.disconnect(); }, []);
+  const at = useEndless({ ref, axis: 'x', size: w, first: k, base, jump: ui.jump, near: 1, onUser: (pos) => { const p = Math.round(pos); if (p !== now()) onPage(p); return p; } });
+  useEffect(() => {
+    // A mouse wheel only turns one way: here it turns the pages. In the hour grid that needs Shift or the day names, as the wheel moves the hours.
+    const el = ref.current!, turn = (e: WheelEvent) => {
+      if (!e.shiftKey && !(Math.abs(e.deltaY) > Math.abs(e.deltaX) && (wheel === 'any' || (e.target as HTMLElement).closest('.ghead')))) return;
+      e.preventDefault();
+      const d = e.deltaY || e.deltaX, quiet = e.timeStamp - turned.current;
+      if (Math.abs(d) < 4 || quiet < 350) return;
+      turned.current = e.timeStamp;
+      cb.current.onPage(cb.current.now() + Math.sign(d));
+    };
+    el.addEventListener('wheel', turn, { passive: false });
+    return () => el.removeEventListener('wheel', turn);
+  }, []);
+  return <div class="pages" ref={ref}><div class="broad" style={{ width: px(count * w) }}>{w > 0 && [at - 1, at, at + 1, at + 2].filter((i) => i >= 0 && i < count).map((i) => <div key={`${base}.${i}`} class="pg" inert={i !== k} style={{ left: px(i * w), width: px(w) }}>{page(i, i === k)}</div>)}</div></div>;
 }
 
 interface Box { o: Occ; s: number; e: number; col: number; of: number }
@@ -95,18 +154,31 @@ function layout(list: Occ[], day: number): Box[] {
   return l;
 }
 
+const MID = 700;
+export function Pages({ date, n, wide }: { date: number; n: number; wide: boolean }) {
+  const lead = (d: number) => (n === 7 ? monday(d) : dayOf(d)), anchor = useRef(lead(date)), no = (d: number) => MID + (lead(d) - anchor.current) / DAY / n;
+  // A date between two pages starts a new count from there.
+  if (!Number.isInteger(no(date)) || Math.abs(no(date) - MID) > MID - 2) anchor.current = lead(date);
+  return <Pager k={no(date)} count={2 * MID} base={anchor.current} wheel="head" now={() => no(ui.date)} onPage={(p) => set({ date: ui.date + (p - no(ui.date)) * n * DAY })} page={(i, active) => <Grid date={anchor.current + (i - MID) * n * DAY} n={n} wide={wide} active={active} />} />;
+}
+
 let keepScroll: number | null = null;
-export function Grid({ date, n, wide }: { date: number; n: number; wide: boolean }) {
-  const start = n === 7 ? monday(date) : dayOf(date), days = Array.from({ length: n }, (_, i) => start + i * DAY), HH = wide ? 54 : 58;
+const bodies = new Set<HTMLElement>();
+function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolean; active: boolean }) {
+  const start = date, days = Array.from({ length: n }, (_, i) => start + i * DAY), HH = wide ? 54 : 58, lead = useRef(active);
+  lead.current = active;
   const ref = useRef<HTMLDivElement>(null), [ghost, setGhost] = useState<Ghost | null>(null), tick = useNow(), td = dayOf(tick);
   const base = store.occurrences(start, start + n * DAY), occs = withGhost(base, ghost);
   const top = bars(days, sortDay(occs.filter(long))), rows = Math.max(0, ...top.map((x) => x.lane + 1));
   useLayoutEffect(() => {
     const el = ref.current!;
-    el.scrollTop = keepScroll ?? Math.max(0, (days.includes(today()) ? Math.min(((now() - today()) / HOUR) - 2, 16) : 7.6) * HH);
-    const s = () => { keepScroll = el.scrollTop; };
+    keepScroll ??= Math.max(0, (dayOf(ui.date) === today() ? Math.min(((now() - today()) / HOUR) - 2, 16) : 7.6) * HH);
+    el.scrollTop = keepScroll;
+    // All pages show the same hours; the one in front leads.
+    const s = () => { if (!lead.current) return; keepScroll = el.scrollTop; for (const b of bodies) if (b !== el) b.scrollTop = keepScroll; };
+    bodies.add(el);
     el.addEventListener('scroll', s, { passive: true });
-    return () => el.removeEventListener('scroll', s);
+    return () => { bodies.delete(el); el.removeEventListener('scroll', s); };
   }, []);
   const drag = (o: Occ, mode: 'move' | 'resize', inGrid: boolean) => (e: PointerEvent) => {
     if (!can(o)) return;
@@ -158,8 +230,8 @@ export function Grid({ date, n, wide }: { date: number; n: number; wide: boolean
   );
 }
 
-export function MiniMonth({ month, sel, busy, onDay, title }: { month: number; sel?: number; busy?: Map<number, number>; onDay: (d: number) => void; title?: string }) {
-  const start = monday(month), rows = Math.ceil((wd(month) + (month1(month, 1) - month) / DAY) / 7), td = today();
+export function MiniMonth({ month, sel, busy, onDay, title, min = -Infinity, rows: fixed }: { month: number; sel?: number; busy?: Map<number, number>; onDay: (d: number) => void; title?: string; min?: number; rows?: number }) {
+  const start = monday(month), rows = fixed ?? Math.ceil((wd(month) + (month1(month, 1) - month) / DAY) / 7), td = today();
   return (
     <div class="mini">
       {title && <button type="button" class="mt" onClick={() => set({ date: month, view: 'month' })}>{title}</button>}
@@ -167,20 +239,34 @@ export function MiniMonth({ month, sel, busy, onDay, title }: { month: number; s
         {Array.from({ length: 7 }, (_, i) => <span key={i} class="mw" aria-hidden="true">{f(start + i * DAY, { weekday: 'narrow' })}</span>)}
         {Array.from({ length: rows * 7 }, (_, i) => {
           const d = start + i * DAY, out = month1(d) !== month, k = busy && !out ? Math.min(2, busy.get(d) ?? 0) : 0;
-          if (out && busy) return <span key={d} />;
-          return <button type="button" key={d} class={`md h${k}${out ? ' out' : ''}${d === td ? ' now' : ''}${d === sel ? ' sel' : ''}${holidayOn(d) ? ' hol' : ''}`} aria-label={f(d, { day: 'numeric', month: 'long', year: 'numeric' }) + (busy?.get(d) ? `, ${busy.get(d)}` : '')} onClick={() => onDay(d)}>{new Date(d).getUTCDate()}</button>;
+          if (out && busy) return <span key={d} class="md" />;
+          return <button type="button" key={d} disabled={d < min} class={`md h${k}${out ? ' out' : ''}${d === td ? ' now' : ''}${d === sel ? ' sel' : ''}${holidayOn(d) ? ' hol' : ''}`} aria-label={f(d, { day: 'numeric', month: 'long', year: 'numeric' }) + (busy?.get(d) ? `, ${busy.get(d)}` : '')} onClick={() => onDay(d)}>{new Date(d).getUTCDate()}</button>;
         })}
       </div>
     </div>
   );
 }
+const Y0 = 1950, YEARS = 150;
 export function Year({ date }: { date: number }) {
-  const y = new Date(date).getUTCFullYear(), v = store.version, ref = useRef<HTMLDivElement>(null);
+  const y = new Date(date).getUTCFullYear(), ref = useRef<HTMLDivElement>(null), [h, setH] = useState(0);
+  // Every year is drawn with the same height, so one measured block gives the place of all the others.
+  useLayoutEffect(() => { const el = ref.current!, m = () => setH((el.querySelector('.year') as HTMLElement)?.offsetHeight ?? 0), r = new ResizeObserver(m); r.observe(el); m(); return () => r.disconnect(); }, []);
+  const at = useEndless({ ref, axis: 'y', size: h, first: y - Y0, jump: ui.jump, near: 1.5, onUser: (pos) => {
+    const n = Y0 + Math.floor(pos + (ref.current!.clientHeight * 0.45) / h), c = new Date(ui.date).getUTCFullYear();
+    if (n !== c) set({ date: inside(Date.UTC(n, 0, 1), Date.UTC(n + 1, 0, 1)) });
+    return n - Y0;
+  } });
+  // On a phone a year is taller than the screen: open it at the current month.
+  useLayoutEffect(() => { const el = ref.current!, m = el.querySelector(`[data-year="${y}"]`)?.querySelectorAll<HTMLElement>('.mini')[new Date(date).getUTCMonth()]; if (h && m && m.offsetTop + m.offsetHeight > el.clientHeight) el.scrollTop += m.offsetTop - 60; }, [h > 0]);
+  const list = h ? Array.from({ length: Math.ceil((ref.current?.clientHeight ?? 0) / h) + 2 }, (_, i) => at - 1 + i).filter((k) => k >= 0 && k < YEARS) : [y - Y0];
+  return <div class="years" ref={ref}><div class="tall" style={{ height: px(YEARS * h) }}>{list.map((k) => <YearBlock key={k} y={Y0 + k} top={k * h} />)}</div></div>;
+}
+function YearBlock({ y, top }: { y: number; top: number }) {
+  const v = store.version;
   const busy = useMemo(() => {
     const m = new Map<number, number>(), a = Date.UTC(y, 0, 1), b = Date.UTC(y + 1, 0, 1);
     for (const o of store.occurrences(a, b)) for (let d = Math.max(a, dayOf(o.start)); d <= Math.min(b - DAY, lastDay(o)); d += DAY) m.set(d, (m.get(d) ?? 0) + 1);
     return m;
   }, [y, v]);
-  useLayoutEffect(() => { ref.current?.children[new Date(date).getUTCMonth()]?.scrollIntoView({ block: 'nearest' }); }, []);
-  return <div class="year" ref={ref}>{Array.from({ length: 12 }, (_, i) => { const m = Date.UTC(y, i, 1); return <MiniMonth key={m} month={m} busy={busy} title={f(m, { month: 'long' })} onDay={(d) => set({ date: d, view: 'day' })} />; })}</div>;
+  return <section class="year" data-year={y} style={{ top: px(top) }}><h2>{y}</h2>{Array.from({ length: 12 }, (_, i) => { const m = Date.UTC(y, i, 1); return <MiniMonth key={m} month={m} busy={busy} rows={6} title={f(m, { month: 'long' })} onDay={(d) => set({ date: d, view: 'day' })} />; })}</section>;
 }

@@ -2,18 +2,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { f, t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 import { sync } from '../lib/sync.ts';
-import { addMonths, dayOf, DAY, HOUR, monday, month1, now, today, weekNo } from '../lib/util.ts';
+import { applyTheme } from '../lib/theme.ts';
+import { addMonths, dayOf, DAY, HOUR, month1, now, today, weekNo } from '../lib/util.ts';
 import { Auth } from './auth.tsx';
 import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
-import { dragging } from './drag.ts';
 import { Details, Editor, ScopeDialog } from './event.tsx';
 import { CalendarDialog, CalendarList, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
 import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
-import { Grid, MiniMonth, Month, Year } from './views.tsx';
+import { MiniMonth, Month, Pages, Year } from './views.tsx';
 
 function go(n: number) {
   const v = ui.view;
-  set({ date: v === 'month' ? addMonths(ui.date, n) : v === 'year' ? addMonths(ui.date, n * 12) : ui.date + n * SPAN[v] * DAY });
+  set({ jump: ui.jump + 1, date: v === 'month' ? addMonths(ui.date, n) : v === 'year' ? addMonths(ui.date, n * 12) : ui.date + n * SPAN[v] * DAY });
 }
 const newEv = () => { const h = Math.min(22, Math.ceil((now() - today()) / HOUR)) * HOUR; push({ k: 'editor', occ: null, draft: { start: ui.date + h, end: ui.date + h + HOUR, allDay: false } }); };
 
@@ -21,6 +21,7 @@ export function App() {
   useStore();
   const [, tick] = useState(0), wide = useMedia('(min-width: 900px)'), s = store.settings;
   useEffect(() => onUi(() => tick((x) => x + 1)), []);
+  useEffect(() => applyTheme(s.theme), [s.theme]);
   useEffect(() => { document.documentElement.lang = s.lang; document.documentElement.dataset.look = s.look; document.title = t('app'); }, [s.lang, s.look]);
   if (!store.ready || !sync.checked && !sync.showApp) return <div class="boot"><Logo s={64} /></div>;
   if (!sync.showApp) return <Auth />;
@@ -32,13 +33,12 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
   if (wide && (view === 'd3' || view === 'd2')) view = 'week';
   if (!wide && view === 'week') view = 'd3';
   if (view !== ui.view) ui.view = view;
-  const date = ui.date, swipe = useRef<[number, number] | null>(null);
+  const date = ui.date;
   const views: [View, string][] = wide ? [['year', t('year')], ['month', t('month')], ['week', t('week')], ['day', t('day')]] : [['year', t('year')], ['month', t('month')], ['d3', t('d3')], ['d2', t('d2')], ['day', t('day')]];
   const mon = f(date, { month: 'long' }), yr = String(new Date(date).getUTCFullYear()), same = yr === String(new Date(now()).getUTCFullYear());
   const segs = <Segs label={t('cals')} items={views} value={view} onPick={(v) => set({ view: v })} />;
   const isNow = view === 'month' ? month1(date) === month1(today()) : view === 'year' ? same : date === today();
-  const toToday = () => set({ date: today() });
-  const key = view === 'month' ? month1(date) : view === 'year' ? yr : view === 'week' ? monday(date) : date;
+  const toToday = () => set({ date: today(), jump: ui.jump + 1 });
   return (
     <div class={'app' + (wide ? ' wide' : ' phone')}>
       {wide ? (
@@ -61,9 +61,8 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       )}
       <div class="body">
         {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => set({ date: d })} /><CalendarList /></aside>}
-        <main key={view + key} class={'v-' + view} onTouchStart={(e) => { swipe.current = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }} onTouchMove={() => { if (dragging) swipe.current = null; }}
-          onTouchEnd={(e) => { const a = swipe.current; swipe.current = null; if (!a || dragging || wide) return; const x = e.changedTouches[0].clientX - a[0], y = e.changedTouches[0].clientY - a[1]; if (Math.abs(x) > 60 && Math.abs(x) > Math.abs(y) * 1.8) { if (e.cancelable) e.preventDefault(); go(x < 0 ? 1 : -1); } }}>
-          {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <Grid date={date} n={SPAN[view]} wide={wide} />}
+        <main key={view} class={'v-' + view}>
+          {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <Pages date={date} n={SPAN[view]} wide={wide} />}
         </main>
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}

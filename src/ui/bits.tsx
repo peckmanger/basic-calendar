@@ -14,8 +14,9 @@ export const Icon = ({ n, s = 22, w = 2 }: { n: string; s?: number; w?: number }
 export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: string; onClick: (e: MouseEvent) => void; cls?: string; s?: number }) => (
   <button type="button" class={'ib ' + cls} aria-label={label} title={label} onClick={onClick}><Icon n={n} s={s} /></button>
 );
+/** The app icon, drawn here so that it follows the theme chosen in the settings. The files in public/ are the same drawing. */
 export const Logo = ({ s = 34 }) => (
-  <svg width={s} height={s} viewBox="0 0 34 34" aria-hidden="true"><rect x="2" y="3" width="30" height="29" rx="8" fill="#0b57d0" /><rect x="6" y="11" width="22" height="17" rx="4" fill="#fff" /><rect x="9" y="14" width="7" height="5" rx="1.5" fill="#f6bf26" /><rect x="18" y="14" width="7" height="5" rx="1.5" fill="#0b7a43" /><rect x="9" y="21" width="16" height="4" rx="1.5" fill="#0b57d0" /></svg>
+  <svg class="logo" width={s} height={s} viewBox="0 0 512 512" aria-hidden="true"><rect class="lb" width="512" height="512" rx="115" /><path class="ls" d="M142 104h228a36 36 0 0 1 36 36v170l-98 98H142a36 36 0 0 1-36-36V140a36 36 0 0 1 36-36z" /><path class="lh" d="M142 104h228a36 36 0 0 1 36 36v48H106v-48a36 36 0 0 1 36-36z" /><path d="M406 310h-62a36 36 0 0 0-36 36v62z" fill="#ffb9c0" /><circle cx="186" cy="146" r="15" fill="#fff" /><circle cx="326" cy="146" r="15" fill="#fff" /><path class="lc" d="m178 290 44 44 78-88" fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" /></svg>
 );
 
 export function useStore() {

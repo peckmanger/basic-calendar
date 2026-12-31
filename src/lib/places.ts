@@ -31,8 +31,31 @@ export async function searchPlaces(q: string, signal: AbortSignal): Promise<Plac
   cache.set(k, uniq);
   return uniq;
 }
-export function mapUrl(loc: string, lat: number | null, lng: number | null): string {
-  const q = encodeURIComponent(loc), apple = /iPhone|iPad|Macintosh/.test(navigator.userAgent);
-  if (apple) return `https://maps.apple.com/?q=${q}` + (lat !== null ? `&ll=${lat},${lng}` : '');
+/** For a place typed by hand: its position, if the search finds exactly that street or name. */
+const street = (x: string) => fold(x).replace(/str(\.|\b)/g, 'strasse').replace(/[^a-z0-9]+/g, ' ').trim();
+export const looksLikeAddress = (s: string) => /[a-zäöüß]{3}/i.test(s) && /[\d,]/.test(s) && !/^https?:/i.test(s.trim());
+export async function locate(loc: string, signal: AbortSignal): Promise<{ lat: number; lng: number } | null> {
+  if (!looksLikeAddress(loc)) return null;
+  const q = street(loc), hit = (await searchPlaces(loc, signal)).find((p) => q.includes(street(p.name)) || (/\d/.test(p.detail) && q.includes(street(p.detail.split(',')[0]))));
+  return hit && hit.lat !== null && hit.lng !== null ? { lat: hit.lat, lng: hit.lng } : null;
+}
+
+/** Position of a coordinate on the world map, in pixels at a zoom level. */
+export function worldPx(lat: number, lng: number, z: number): [number, number] {
+  const n = 256 * 2 ** z, r = (Math.max(-85, Math.min(85, lat)) * Math.PI) / 180;
+  return [((lng + 180) / 360) * n, ((1 - Math.asinh(Math.tan(r)) / Math.PI) / 2) * n];
+}
+
+/** A link that opens the maps app of the device. */
+export function mapUrl(loc: string, lat: number | null, lng: number | null, ua = navigator.userAgent): string {
+  const q = encodeURIComponent(loc), at = lat !== null && lng !== null ? `${lat},${lng}` : '';
+  // Android hands geo: links to the default maps app.
+  if (/Android/.test(ua)) return `geo:${at || '0,0'}?q=${at ? `${at}(${encodeURIComponent(loc.replace(/[()]/g, ' ').trim())})` : q}`;
+  const ios = ua.match(/(?:iPhone|iPad).*? OS (\d+)_(\d+)/);
+  // iOS 18.4 and later: the current Apple Maps address, which the system passes to the maps app set as default.
+  if (ios && +ios[1] * 100 + +ios[2] >= 1804) return `https://maps.apple.com/place?${at ? `coordinate=${at}&name=${q}` : `address=${q}`}`;
+  if (/iPhone|iPad|Macintosh/.test(ua)) return `https://maps.apple.com/?q=${q}` + (at ? `&ll=${at}` : '');
   return `https://www.google.com/maps/search/?api=1&query=${q}`;
 }
+/** geo: must stay in the same window, web addresses open a new one. */
+export const mapTarget = /Android/.test(globalThis.navigator?.userAgent ?? '') ? {} : { target: '_blank', rel: 'noopener' };

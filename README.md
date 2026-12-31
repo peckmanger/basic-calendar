@@ -36,3 +36,5 @@ npm run build
 Every change is saved on the device first and then sent to Supabase. If two devices change the same event, the later change wins. Access rules live in the database: every table needs a session that passed the second sign-in step.
 
 Place suggestions come from the public [Photon](https://photon.komoot.io) server, which is meant for occasional use. With a free [Geoapify](https://www.geoapify.com) key in `VITE_GEOAPIFY_KEY` the app uses that instead. Map data © OpenStreetMap contributors.
+
+The small map of a place uses pictures from the standard OpenStreetMap server, which allows this for light use as long as the credit on the map stays. `VITE_TILE_URL` sets another server. Offline there is no map.

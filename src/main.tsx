@@ -5,9 +5,11 @@ import { t } from './lib/i18n.ts';
 import { refreshPush } from './lib/push.ts';
 import { store } from './lib/store.ts';
 import { sync } from './lib/sync.ts';
+import { startTheme } from './lib/theme.ts';
 import { App } from './ui/app.tsx';
 import { openFromLink, snack } from './ui/state.ts';
 
+startTheme();
 render(<App />, document.getElementById('app')!);
 sync.notify = (m) => snack(m);
 await store.open();
