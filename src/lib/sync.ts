@@ -9,14 +9,21 @@ const REMOTE: Record<Table, string> = { calendars: 'cal_calendars', events: 'cal
 const ORDER: Table[] = ['calendars', 'events', 'attachments', 'settings'];
 const PAGE = 1000;
 
-// Links in invitation and reset emails land here with their type in the address.
+// Links in invitation and reset emails land here with their type in the address, or with an error if they are used up.
 const link = /type=(invite|recovery)/.exec(location.hash)?.[1];
+const badLink = /[#&]error(_code)?=/.test(location.hash);
+// Whose reset is not finished yet. Kept on the device, because people leave for their authenticator app in between and the page may be loaded anew.
+const RESET = 'basic-calendar:reset';
 export const supa: SupabaseClient = CLOUD ? createClient(SUPABASE_URL, SUPABASE_KEY) : (null as unknown as SupabaseClient);
 
 class Sync {
   step: AuthStep = CLOUD ? 'login' : 'none';
   checked = !CLOUD;
-  needPassword = !!link;
+  /** The address came from an email link that no longer works. */
+  badLink = badLink;
+  /** The person never had a password: they came by invitation. */
+  firstPassword = false;
+  private reset = link === 'recovery';
   notify: (m: string) => void = () => {};
   private timer = 0;
   private running: Promise<void> | null = null;
@@ -27,7 +34,7 @@ class Sync {
     if (!CLOUD) { await store.seed(); return; }
     store.onDirty = () => this.soon(400);
     supa.auth.onAuthStateChange((ev) => {
-      if (ev === 'PASSWORD_RECOVERY') this.needPassword = true;
+      if (ev === 'PASSWORD_RECOVERY') this.reset = true;
       // Never call supabase inside this callback: it holds the session lock.
       if (ev !== 'INITIAL_SESSION') setTimeout(() => void this.check(), 0);
     });
@@ -44,13 +51,19 @@ class Sync {
     if (!s) this.step = 'login';
     else {
       const aal = (await supa.auth.mfa.getAuthenticatorAssuranceLevel()).data;
-      if (aal?.currentLevel === 'aal2') this.step = this.needPassword ? 'password' : 'in';
+      if (this.reset) { this.reset = false; localStorage.setItem(RESET, s.user.id); }
+      // Someone who came by a link, never typed a password and never set one here has none yet, and could not sign in again.
+      const typed = !aal || aal.currentAuthenticationMethods.some((m) => (typeof m === 'string' ? m : m.method) === 'password');
+      const resets = localStorage.getItem(RESET) === s.user.id, ask = resets || (!typed && !s.user.user_metadata?.cal_password);
+      this.firstPassword = ask && !resets;
+      if (aal?.currentLevel === 'aal2') this.step = ask ? 'password' : 'in';
       // The session only remembers factors from when it was issued, so ask the server before offering a first-time setup.
       else if (aal?.nextLevel === 'aal2') this.step = 'code';
       else {
         const f = await supa.auth.mfa.listFactors();
         if (f.error) { this.step = 'login'; this.checked = true; store.emit(); return; }
-        this.step = f.data.totp.length ? 'code' : 'enroll';
+        // The password comes before the authenticator app. Once that is set up, Supabase wants its code before it changes a password.
+        this.step = f.data.totp.length ? 'code' : ask ? 'password' : 'enroll';
       }
     }
     // Offline with an expired session: keep showing this device's data.
@@ -58,6 +71,12 @@ class Sync {
     this.checked = true;
     if (this.step === 'in' && s) { await store.adopt(s.user.id, s.user.email ?? ''); this.listen(); this.soon(0); }
     store.emit();
+  }
+  async setPassword(password: string) {
+    let { error } = await supa.auth.updateUser({ password, data: { cal_password: true } });
+    if (error?.code === 'same_password') ({ error } = await supa.auth.updateUser({ data: { cal_password: true } }));
+    if (!error) { localStorage.removeItem(RESET); await this.check(); }
+    return error;
   }
   /** Someone who signed in on this device before may look at their calendar without a connection. */
   get showApp() { return this.step === 'none' || this.step === 'in' || (!this.checked && store.user !== 'local') || (!store.online && store.user !== 'local' && this.step === 'login'); }
