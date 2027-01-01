@@ -227,6 +227,9 @@ function layout(list: Occ[], day: number, least: number): Box[] {
   return l;
 }
 
+/** "Town Hall" of "Town Hall, Street 9, City": the preview has the whole address. */
+const placeName = (s: string) => s.split(/[,\n]/).map((x) => x.trim()).find(Boolean) ?? '';
+
 const MID = 700;
 export function Pages({ date, n, wide }: { date: number; n: number; wide: boolean }) {
   useState(() => { if (!hours.keep) moved = false; hours.keep = false; });
@@ -315,17 +318,17 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
               onClick={(e) => { if (justDragged()) return; const y = e.clientY - e.currentTarget.getBoundingClientRect().top, s = d + Math.max(0, Math.min(23 * 60, Math.floor((y / HH) * 2) * 30)) * MIN; tapSlot({ start: s, end: s + HOUR, allDay: false }); }}>
               {held && d === hd && <Handles o={held} d={d} HH={HH} boxes={layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d, least)} drag={drag} />}
               {layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d, least).map(({ o, s, e, col, of }) => {
-                const h = ((e - s) / 60) * HH - 2, when = ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start);
-                // In the day view an hour has no room for three lines: the place follows the time.
-                const call = o.ev.video_url ? readCall(o.ev.video_url)?.service || t('video') : '', one = n === 1 && h < 62, place = !!o.ev.location && !one && h > 54, video = !!call && !one && h > (o.ev.location ? 72 : 54);
-                const shows = h > 34 || of === 1, lh = n === 1 ? 19 : 16, rest = (n === 1 ? 17 : 15) * (+shows + +place + +video), lines = Math.max(1, Math.floor((h - 8 - rest) / lh));
+                const h = ((e - s) / 60) * HH - 2, when = ghost?.key === o.key || n === 1 || (wide && of === 1) ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start);
+                // The title comes first and always has a line. The time stands to its right, or below it, if there is room for both;
+                // then the place, then the video call.
+                const spot = placeName(o.ev.location), call = o.ev.video_url ? readCall(o.ev.video_url)?.service || t('video') : '', day = n === 1, low = h < (day ? 24 : 22);
+                const lh = low ? (day ? 16 : 14) : day ? 19 : 16, sub = day ? 17 : 15, free = h - (h < 60 ? 5 : 8), extra = [spot, call].filter(Boolean).slice(0, Math.max(0, Math.floor((free - lh + 1) / sub)));
+                const head = free - extra.length * sub + 1, lines = Math.max(1, Math.floor((head - sub) / lh)), cap = head >= lines * lh + sub ? lines * lh + sub : lines * lh;
                 return (
-                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${sel === o.key ? ' held' : ''}${h < (n === 1 ? 44 : 34) ? ' tiny' : h < 42 ? ' snug' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
+                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${sel === o.key ? ' held' : ''}${free < lh + sub - 1 ? ' tiny' : ''}${low ? ' low' : ''}${h < 60 ? ' snug' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
                     onClick={(ev) => { ev.stopPropagation(); open(o)(); }} onPointerDown={drag(o, 'move', true)} onContextMenu={(ev) => ev.preventDefault()}>
-                    <b style={{ WebkitLineClamp: lines }}><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b>
-                    {shows && <span class="lo">{when}{one && h > 34 && (o.ev.location || call) ? ` · ${o.ev.location || call}` : ''}</span>}
-                    {place && <span class="lo">{o.ev.location}</span>}
-                    {video && <span class="lo">{call}</span>}
+                    <span class="evh" style={{ maxHeight: px(cap) }}><b class={lines === 1 ? 'l1' : ''} style={{ WebkitLineClamp: lines }}><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b><span class="evt">{when}</span></span>
+                    {extra.map((x, i) => <span key={i} class="lo">{x}</span>)}
                     {can(o) && o.end <= d + DAY && h > 20 && <i class="rs" onPointerDown={drag(o, 'resize', true)} />}
                   </button>
                 );
