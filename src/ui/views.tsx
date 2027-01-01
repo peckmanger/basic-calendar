@@ -73,7 +73,7 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
         return (
           <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
             onPointerDown={(e) => can(o) && startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
-            {timed && <i class="dot" />}{timed && <span class="tm">{fTime(o.start)}</span>}<Ic o={o} />{o.ev.title || t('untitled')}
+            {timed ? <>{iconOf(o.ev) ? <Ic o={o} s={14} /> : <i class="dot" />}<span class="tm">{fTime(o.start)}</span></> : <Ic o={o} />}{o.ev.title || t('untitled')}
           </button>
         );
       })}
