@@ -6,8 +6,8 @@ import { findFlights, type Flight, flightEvent, flightLength, flightOf, flightTi
 import { type Item, newEvent } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Ev, Occ } from '../lib/types.ts';
-import { DAY, dayOf, hashId, toMs, ymd } from '../lib/util.ts';
-import { Dialog, Icon } from './bits.tsx';
+import { DAY, dayOf, toMs, ymd } from '../lib/util.ts';
+import { Dialog, EvIcon, Icon } from './bits.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, pop, push, replace, run, set, ui, withTrips } from './state.ts';
 
@@ -20,7 +20,7 @@ export function FlightCard({ e, fl }: { e: Ev; fl: Flight }) {
   const side = (p: Port, at: number, base: number) => <div class="fside"><b class="fcode">{p.iata}</b><span class="ftime">{fTime(at)}{plusDays(base, at)}</span><span class="el">{p.city}</span>{p.terminal && <small>Terminal {p.terminal}</small>}</div>;
   return (
     <div class="fcard">
-      <div class="froute">{side(fl.from, dep, dep)}<div class="fmid"><Icon n="plane" s={20} /><small>{lengthText(flightLength(fl, dep, arr))}</small></div>{side(fl.to, arr, dep)}</div>
+      <div class="froute">{side(fl.from, dep, dep)}<div class="fmid"><EvIcon n="plane" s={20} /><small>{lengthText(flightLength(fl, dep, arr))}</small></div>{side(fl.to, arr, dep)}</div>
       <p class="credit">{t('flLocal')}{fl.airline && ` · ${fl.airline}`}</p>
       {fl.by && <Credit />}
     </div>
@@ -44,13 +44,12 @@ const ERR: Record<LookupError, 'flSetup' | 'flLimit' | 'flFailed'> = { setup: 'f
 /** `back` starts with the way back of a flight that was just saved. */
 export function FlightDialog({ occ, back }: { occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } }) {
   const editable = store.cals.filter((c) => store.canEdit(c.id)), old = occ && flightOf(occ.ev), at = old && flightTimes(occ.ev, old);
-  const usual = (editable.find((c) => c.id === localStorage.getItem('basic-calendar:cal')) ?? editable.find((c) => c.id === hashId(store.user + 'private')) ?? editable[0])?.id ?? '';
   const [s, setS] = useState(() => ({ no: old?.no ?? '', airline: old?.airline ?? '', by: old?.by ?? '', day: at ? dayOf(at.dep) : back?.day ?? ui.date, from: old?.from ?? back?.from ?? null, to: old?.to ?? back?.to ?? null, dep: at ? at.dep - dayOf(at.dep) : null as number | null, arr: at ? at.arr - dayOf(at.arr) : null as number | null, t1: old?.from.terminal ?? '', t2: old?.to.terminal ?? '', cal: occ?.ev.calendar_id ?? back?.cal ?? '' }));
   const [found, setFound] = useState<Found[] | LookupError | 'busy' | null>(null), [err, setErr] = useState(''), [, ready] = useState(false), turn = useRef(0);
   useEffect(() => { loadPorts().then(() => ready(true)).catch(() => setErr(t('needOnline'))); return () => { turn.current++; }; }, []);
   // Anything typed by hand is no longer the answer of the service.
   const up = (p: Partial<typeof s>) => { setErr(''); setS((x) => ({ ...x, by: '', airline: p.no !== undefined ? '' : x.airline, ...p })); };
-  const no = readNo(s.no), cal = s.cal || usual, both = s.from && s.to, can = !!no || (!s.no.trim() && !!both);
+  const no = readNo(s.no), cal = s.cal || store.newCal, both = s.from && s.to, can = !!no || (!s.no.trim() && !!both);
   const dep = s.dep === null ? null : s.day + s.dep, arr = both && dep !== null && s.arr !== null ? landing(s.from!, s.to!, dep, s.arr) : null;
 
   const search = async () => {
@@ -109,7 +108,7 @@ export function FlightDialog({ occ, back }: { occ: Occ | null; back?: { from: Po
         {s.by && <Credit />}
         {err && <p class="err" role="alert">{err}</p>}
         <div class="fr"><i class={'sq c-' + (store.calendars.get(cal) ? store.color(store.calendars.get(cal)!) : 'blue')} /><Select cls="inp grow" label={t('cal')} value={cal} items={editable.map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={(x) => setS((o) => ({ ...o, cal: x }))} /></div>
-        {!occ && !back && <button type="button" class="link" onClick={() => save(true)}><Icon n="plane" s={20} />{t('flThenBack')}</button>}
+        {!occ && !back && <button type="button" class="link" onClick={() => save(true)}><EvIcon n="plane" s={20} />{t('flThenBack')}</button>}
         {occ && <button type="button" class="link" onClick={() => replace({ k: 'editor', occ })}><Icon n="edit" s={20} />{t('flMore')}</button>}
       </form>
     </Dialog>

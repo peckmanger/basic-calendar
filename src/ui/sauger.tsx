@@ -40,7 +40,7 @@ export function SaugerDialog() {
   // A later start takes the end along, so the length stays.
   const moveStart = (ms: number) => { const len = at(end) - at(start), e = ms + len; setStart(hm(ms)); if (len > 0 && e < 864e5) setEnd(hm(e)); };
   return (
-    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><EvIcon n="edelweiss" s={28} w={1.7} /></span>}>
+    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><EvIcon n="edelweiss" s={28} /></span>}>
       <form id="sauger" onSubmit={go}>
         <p class="sub">{t('sgSub')}</p>
         <label class="fl">{t('sgUrl')}<input class="inp" type="text" inputMode="url" autocapitalize="off" autocorrect="off" spellcheck={false} required maxLength={300} placeholder="https://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /></label>

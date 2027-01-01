@@ -14,6 +14,8 @@ export interface SaugerLink { url: string; name: string; at: string; /** Clock t
 export interface Settings {
   lang: 'de' | 'en'; look: 'classic' | 'glass'; theme: 'auto' | 'light' | 'dark'; monthScroll: 'x' | 'y'; holidays: boolean; state: string; holidayColor: string; tzHome: string; tzMore: string[]; tzNow: string; tzUntil: string;
   hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[]; sauger: SaugerLink | null;
+  /** The calendar new events start in; empty means the one used last. */
+  defCal: string;
 }
 export interface SettingsRow extends Row { data: Partial<Settings> }
 export interface Tables { calendars: Calendar; events: Ev; attachments: Attachment; settings: SettingsRow }

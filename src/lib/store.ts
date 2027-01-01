@@ -10,7 +10,7 @@ import { deviceZone, hashId, setZone, uid, zone } from './util.ts';
 const DB = 'basic-calendar';
 export const LOCAL_USER = 'local';
 export const COLORS = ['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'sky', 'cyan', 'teal', 'mint', 'lime', 'olive', 'amber', 'coral', 'crimson', 'pink', 'magenta', 'lavender', 'indigo', 'navy', 'brown', 'sand', 'grey', 'graphite'];
-const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null };
+const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '' };
 
 export interface FileRec { path: string; blob: Blob; uploaded: boolean }
 export interface Change { table: Table; before: Row1 | null; after: Row1 }
@@ -92,6 +92,11 @@ class Store {
     return [...this.calendars.values()].filter((c) => !c.deleted).sort((a, b) => +(this.role(a) !== 'owner') - +(this.role(b) !== 'owner') || a.name.localeCompare(b.name));
   }
   shared(c: Calendar) { return this.user !== LOCAL_USER && c.owner !== this.user; }
+  /** Where a new event goes: the calendar chosen in Settings, otherwise the one used last on this device. */
+  get newCal(): string {
+    const s = this.settings, all = this.cals.filter((c) => this.canEdit(c.id)), seen = all.filter((c) => !s.hidden.includes(c.id)), last = localStorage.getItem('basic-calendar:cal');
+    return (all.find((c) => c.id === s.defCal) ?? seen.find((c) => c.id === last) ?? all.find((c) => c.id === hashId(this.user + 'private')) ?? seen[0] ?? all[0])?.id ?? '';
+  }
   color(c: Calendar) { return this.settings.colors[c.id] ?? c.color; }
   private live(all: boolean): Ev[] {
     const hidden = new Set(this.settings.hidden), ok = new Set(this.cals.filter((c) => all || !hidden.has(c.id)).map((c) => c.id));
@@ -193,7 +198,7 @@ class Store {
       ...evs.filter((e) => ids.has(e.calendar_id)).map((e) => ({ table: 'events' as const, after: { ...e, calendar_id: ids.get(e.calendar_id)! } })),
       ...atts.filter((a) => ids.has(a.calendar_id)).map((a) => ({ table: 'attachments' as const, after: { ...a, calendar_id: ids.get(a.calendar_id)! } })),
     ]);
-    if (keep) this.firstSettings = { lang: keep.lang, look: keep.look, holidays: keep.holidays, state: keep.state };
+    if (keep) this.firstSettings = { lang: keep.lang, look: keep.look, holidays: keep.holidays, state: keep.state, defCal: used.has(keep.defCal ?? '') ? ids.get(keep.defCal!) ?? '' : '' };
     this.emit();
   }
   /** Choices made before signing in; used only when the account has none yet. */

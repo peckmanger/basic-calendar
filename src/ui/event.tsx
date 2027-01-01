@@ -6,7 +6,7 @@ import { describe, type Freq, isLast, nthOf, parseRule, type Rule, ruleText, shi
 import { editEvent, newEvent, type Item, type Patch } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
-import { DAY, dayOf, fromYmd, hashId, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
+import { DAY, dayOf, fromYmd, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
 import { Dialog, EvIcon, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
 import { convert } from '../../supabase/functions/_shared/recurrence.ts';
@@ -56,7 +56,7 @@ export function Details({ occ }: { occ: Occ }) {
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
       {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push(fl ? { k: 'flight', occ } : { k: 'editor', occ })} />}
     </span>}>
-      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} w={2.1} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
       {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
@@ -125,8 +125,6 @@ function LocationField({ value, onChange }: { value: { location: string; lat: nu
 
 export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const editable = store.cals.filter((c) => store.canEdit(c.id)), src = occ?.ev, master = occ?.masterId ? store.events.get(occ.masterId) : null;
-  const last = localStorage.getItem('basic-calendar:cal');
-  const usual = (editable.find((c) => c.id === last && !store.settings.hidden.includes(c.id)) ?? editable.find((c) => c.id === hashId(store.user + 'private')) ?? editable.find((c) => !store.settings.hidden.includes(c.id)) ?? editable[0])?.id ?? '';
   // Weekdays of a rule count in the event's own zone; on screen they follow the zone in use.
   const toShown = (r: string | null) => (r && occ && !occ.allDay ? shiftRule(r, convert(occ.start, zone(), src!.tz), occ.start) : r);
   const init = useMemo(() => {
@@ -141,7 +139,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const q = useMemo(() => (auto && raw.title ? quickAdd(raw.title, now(), dayOf(init.start)) : null), [auto, raw.title]);
   // What will be saved: the recognised text fills in the date, time and repeat until one of them is set by hand.
   // Right after the first sign-in the calendars may still be loading, so the choice is made when needed.
-  const s = { ...raw, cal: raw.cal || usual };
+  const s = { ...raw, cal: raw.cal || store.newCal };
   const v = q ? { ...s, title: q.title, start: q.start, end: q.end, allDay: q.allDay, rrule: q.rrule ?? s.rrule, loc: q.location ? { location: q.location, lat: null, lng: null } : s.loc } : s;
   const cal = store.calendars.get(v.cal), rem = v.rem ?? (v.allDay ? cal?.reminders_all_day : cal?.reminders) ?? [];
   const setStart = (x: number) => byHand({ start: x, end: x + (v.end - v.start), allDay: v.allDay, rrule: v.rrule, loc: v.loc });
