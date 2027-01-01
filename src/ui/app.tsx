@@ -14,7 +14,8 @@ import { SaugerDialog } from './sauger.tsx';
 import { FlightDialog } from './flights.tsx';
 import { ZoneBar, ZoneButton, ZoneDialog, ZonePicker, zoneShown } from './zones.tsx';
 import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
-import { MiniMonth, Month, Pages, Year } from './views.tsx';
+import { entered, pinch } from './motion.ts';
+import { MiniMonth, Month, Pages, resetHours, Strip, Year } from './views.tsx';
 
 function go(n: number) {
   const v = ui.view;
@@ -42,8 +43,8 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
   const date = ui.date;
   const views: [View, string][] = wide ? [['year', t('year')], ['month', t('month')], ['week', t('week')], ['day', t('day')]] : [['year', t('year')], ['month', t('month')], ['d3', t('d3')], ['d2', t('d2')], ['day', t('day')]];
   const mon = f(date, { month: 'long' }), yr = String(new Date(date).getUTCFullYear()), same = yr === String(new Date(now()).getUTCFullYear());
-  // The day view has no row of day names: its date stands in the title.
-  const dayT = f(date, wide ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : same ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'numeric', year: 'numeric' });
+  // The day view has no row of day names: on wide screens its date stands in the title, on phones the week is above it.
+  const dayT = f(date, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const segs = <Segs label={t('cals')} items={views} value={view} onPick={(v) => set({ view: v })} />;
   const isNow = view === 'month' ? month1(date) === month1(today()) : view === 'year' ? same : date === today();
   const tight = CLOUD || glass && zoneShown(); // many buttons beside the title
@@ -58,7 +59,10 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
     fit();
     return () => r.disconnect();
   }, [wide, glass, view, date, store.version]);
-  const toToday = () => set({ date: today(), jump: ui.jump + 1 });
+  const body = useRef<HTMLDivElement>(null);
+  useEffect(() => pinch(body.current!), []);
+  useLayoutEffect(() => entered(body.current!.querySelector('main')), [view]);
+  const toToday = () => { resetHours(); set({ date: today(), jump: ui.jump + 1 }); };
   return (
     <div class={'app' + (wide ? ' wide' : ' phone')}>
       {wide ? (
@@ -72,7 +76,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
         <>
           <header class="top">
             {!glass && <IconBtn n="menu" s={24} label={t('cals')} onClick={() => set({ drawer: true })} />}
-            <h1 ref={title}><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : view === 'day' ? dayT : tight && (!same || glass && zoneShown()) ? f(date, { month: 'short' }) : mon}{view !== 'year' && view !== 'day' && (!same || glass && !tight) ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
+            <h1 ref={title}><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'day' && <Icon n="l" s={glass ? 26 : 22} w={2.6} />}{view === 'year' ? yr : tight && (!same || glass && zoneShown()) ? f(date, { month: 'short' }) : mon}{view !== 'year' && (!same || glass && !tight) ? <span class="y"> {yr}</span> : null}{!glass && view !== 'day' && <Icon n="down" s={20} />}</button></h1>
             <div class="tbtns"><ZoneButton wide={false} /><Refresh s={23} /><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
               <button type="button" class={'ib tod' + (isNow ? '' : ' away')} aria-label={t('today')} onClick={toToday}><i>{new Date(today()).getUTCDate()}</i></button></div>
           </header>
@@ -80,10 +84,10 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
         </>
       )}
       <ZoneBar />
-      <div class="body">
-        {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => set({ date: d })} /><CalendarList /></aside>}
+      <div class="body" ref={body}>
+        {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => { resetHours(); set({ date: d }); }} /><CalendarList /></aside>}
         <main key={view} class={'v-' + view}>
-          {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <Pages date={date} n={SPAN[view]} wide={wide} />}
+          {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <>{!wide && view === 'day' && <Strip date={date} />}<Pages date={date} n={SPAN[view]} wide={wide} /></>}
         </main>
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}

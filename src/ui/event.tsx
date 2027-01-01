@@ -40,23 +40,35 @@ export function Reminders({ value, allDay, onChange }: { value: number[]; allDay
   );
 }
 
-export function whenText(o: Occ): string {
-  const full = (x: number) => f(x, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  if (o.allDay) { const l = o.end - DAY; return l > o.start ? `${fDay(o.start)} – ${full(l)}` : full(o.start); }
-  return dayOf(o.start) === dayOf(o.end) ? `${full(o.start)}, ${fTime(o.start)} – ${fTime(o.end)}` : `${fDay(o.start)}, ${fTime(o.start)} – ${fDay(o.end)}, ${fTime(o.end)}`;
+const lengthOf = (o: Occ) => { const m = Math.round((o.end - o.start) / 60000), h = Math.floor(m / 60); return !m ? '' : !h ? t('durM', m) : m % 60 ? t('flLen', h, m % 60) : t('durH', h); };
+/** Date and time of an event, the time large. */
+function When({ occ: o, flight, repeat }: { occ: Occ; flight: boolean; repeat: string }) {
+  const full = (x: number) => f(x, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), one = dayOf(o.start) === dayOf(Math.max(o.start, o.end - 1)), days = Math.round((o.end - o.start) / DAY);
+  const side = (day: number, big: string) => <div><small>{f(day, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</small>{big && <b>{big}</b>}</div>;
+  return (
+    <div class="when">
+      {o.allDay ? <><b class="wday">{one ? full(o.start) : `${fDay(o.start)} – ${f(o.end - DAY, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}`}</b><small>{t('allDay')}{days > 1 && ` · ${t('durD', days)}`}</small></>
+        : flight ? <b class="wday">{full(o.start)}</b>
+        : one || dayOf(o.start) === dayOf(o.end) ? <><small>{full(o.start)}</small><p class="wtime"><b>{fTime(o.start)}{o.end > o.start && ` – ${fTime(o.end)}`}</b><span>{lengthOf(o)}</span></p></>
+        : <div class="wtwo">{side(o.start, fTime(o.start))}<Icon n="r" s={18} />{side(o.end, fTime(o.end))}</div>}
+      {!o.allDay && <OtherTimes occ={o} start={o.start} end={o.end} />}
+      {repeat && <p class="wrep"><Icon n="repeat" s={16} />{repeat}</p>}
+    </div>
+  );
 }
 
 export function Details({ occ }: { occ: Occ }) {
   const e = occ.ev, cal = store.calendars.get(e.calendar_id), edit = store.canEdit(e.calendar_id), master = occ.masterId ? store.events.get(occ.masterId) : null, files = store.files(e), fl = occ.masterId ? null : flightOf(e);
   const rem = e.reminders ?? (occ.allDay ? cal?.reminders_all_day : cal?.reminders) ?? [];
-  const copy = () => { closeAll(); set({ clip: occ, snack: null }); };
+  const copy = () => { closeAll(); set({ clip: occ, snack: null }); }, toEdit = () => push(fl ? { k: 'flight', occ } : { k: 'editor', occ });
   return (
-    <Dialog title="" size="small" onClose={pop} head={<span class="acts">
+    <Dialog title="" size="small" onClose={pop} down={{ run: pop, hint: t('pullClose') }} up={edit ? { run: toEdit, hint: t('edit') } : undefined} head={<span class="acts">
       <IconBtn n="copy" label={t('copy')} onClick={copy} />
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
-      {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push(fl ? { k: 'flight', occ } : { k: 'editor', occ })} />}
+      {edit && <IconBtn n="edit" label={t('edit')} onClick={toEdit} />}
     </span>}>
-      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} /></i> : <i class="sq" />}<h3>{e.title || t('untitled')}</h3></div>
+      <When occ={occ} flight={!!fl} repeat={master?.rrule ? describe(master.rrule) : ''} />
       {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
@@ -65,7 +77,7 @@ export function Details({ occ }: { occ: Occ }) {
       {e.notes && <div class="row top"><Icon n="notes" /><p class="grow pre">{e.notes}</p></div>}
       {rem.length > 0 && <div class="row"><Icon n="bell" /><span class="grow">{rem.map((m) => remText(m, occ.allDay)).join(', ')}</span></div>}
       {files.length > 0 && <div class="row top"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
-      <div class="row"><Icon n="clock" /><span class="grow">{cal?.name}{cal && store.shared(cal) && <small>{t('ownerIs', cal.owner_email)}</small>}{!edit && <small>{t('readOnly')}</small>}</span></div>
+      <div class={'row ' + colorOf(occ)}><span class="cicol"><Icon n="cal" /></span><span class="grow">{cal?.name}{cal && store.shared(cal) && <small>{t('ownerIs', cal.owner_email)}</small>}{!edit && <small>{t('readOnly')}</small>}</span></div>
     </Dialog>
   );
 }
@@ -195,7 +207,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const dateIn = (x: number, on: (n: number) => void, lab: string, min?: number) => <DateField label={lab} value={x} min={min} onPick={on} />;
   const timeIn = (x: number, on: (n: number) => void, lab: string) => <TimeField label={lab} value={x} onPick={(ms) => on(dayOf(x) + ms)} />;
   return (
-    <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
+    <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input class="inp title" aria-label={t('title')} placeholder={t(occ ? 'title' : 'titlePh')} value={s.title} maxLength={1000} autofocus={!occ} autocomplete="off" onInput={(e) => up({ title: e.currentTarget.value })} />
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}

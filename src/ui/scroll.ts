@@ -18,9 +18,14 @@ export function useEndless({ ref, axis, size, first, base = 0, jump, near, onUse
     if (l.first === first && l.size === size && l.base === base && l.jump === jump) return;
     const to = first * size, smooth = l.size === size && l.base === base && Math.abs(el[prop] - to) <= near * size + 1 && !matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (Math.abs(el[prop] - to) < 1) return;
-    clearTimeout(timer.current);
+    clearTimeout(timer.current); el.style.scrollSnapType = '';
     if (smooth) { target.current = to; timer.current = window.setTimeout(() => { target.current = null; }, 1200); el.scrollTo({ [axis === 'x' ? 'left' : 'top']: to, behavior: 'smooth' }); }
-    else { target.current = to; el[prop] = to; timer.current = window.setTimeout(() => { target.current = null; }, 60); setAt(first); }
+    else {
+      // Only the old pages exist until the next paint. Safari would snap to the outermost of them, which looks like a
+      // scroll by hand and never ends, so snapping waits until the new pages are there.
+      target.current = to; el.style.scrollSnapType = 'none'; el[prop] = to; setAt(first);
+      timer.current = window.setTimeout(() => { if (Math.abs(el[prop] - to) >= 1 && target.current !== null) el[prop] = to; el.style.scrollSnapType = ''; timer.current = window.setTimeout(() => { target.current = null; }, 60); }, 90);
+    }
   }, [first, size, base, jump]);
   useLayoutEffect(() => {
     const el = ref.current;
