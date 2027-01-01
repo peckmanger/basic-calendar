@@ -19,12 +19,15 @@ export let dragging = false;
 /** The click that follows a drag must not open the event. */
 export const justDragged = () => Date.now() - lastDrag < 200;
 
+/** The height of what sticks to the top of a scrolling box. */
+export const headOf = (el: Element | null | undefined) => el?.querySelector<HTMLElement>('.shead')?.offsetHeight ?? 0;
+
 /** Mouse drags start at once; touch needs a short hold, so that scrolling keeps working. */
 export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop, now, onHold }: Opts) {
   if (e.button !== 0 || dragging) return;
   const touch = e.pointerType === 'touch', x0 = e.clientX, y0 = e.clientY, top0 = scroller?.scrollTop ?? 0;
   const dayAt = (x: number, y: number) => {
-    for (const n of document.elementsFromPoint(x, y)) { const d = (n as HTMLElement).dataset?.day; if (d) return +d; }
+    for (const n of document.elementsFromPoint(x, y)) { if (n.classList.contains('gut')) return null; const d = (n as HTMLElement).dataset?.day; if (d) return +d; }
     return null;
   };
   const grab = dayAt(x0, y0) ?? dayOf(occ.start);
@@ -45,7 +48,7 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop, 
   };
   const loop = () => {
     if (!live || !scroller) return;
-    const r = scroller.getBoundingClientRect(), v = y < r.top + 36 && y < y0 ? -5 : y > r.bottom - 44 && y > y0 ? 5 : 0;
+    const r = scroller.getBoundingClientRect(), v = y < r.top + headOf(scroller) + 36 && y < y0 ? -5 : y > r.bottom - 44 && y > y0 ? 5 : 0;
     if (v) { scroller.scrollTop += v; update(); }
     raf = requestAnimationFrame(loop);
   };
@@ -61,7 +64,7 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop, 
   const end = () => {
     clearTimeout(hold); cancelAnimationFrame(raf); stop = null;
     removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', end);
-    removeEventListener('keydown', esc); document.removeEventListener('touchmove', stopScroll);
+    removeEventListener('keydown', esc); document.removeEventListener('touchmove', stopScroll); el.removeEventListener('touchmove', stopScroll);
     if (live) lastDrag = Date.now();
     live = dragging = false;
     onGhost(null);
@@ -75,6 +78,8 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop, 
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', end);
   addEventListener('keydown', esc);
   document.addEventListener('touchmove', stopScroll, { passive: false });
+  // On its way to another day the event is drawn anew. From then on its touches only reach the old element.
+  el.addEventListener('touchmove', stopScroll, { passive: false });
   stop = end;
   if (touch && now) begin(); else if (touch) hold = window.setTimeout(begin, 320);
 }

@@ -1,5 +1,5 @@
 // Movement between views on phones: a day opens out of its week, and pinching goes from day to three days to month.
-import { stopDrag } from './drag.ts';
+import { headOf, stopDrag } from './drag.ts';
 import { hourSize, set, SPAN, ui, type View } from './state.ts';
 
 const EASE = 'cubic-bezier(.32,.72,0,1)';
@@ -70,8 +70,8 @@ export const grip = { hour: -1, y: 0 };
 export function pinch(body: HTMLElement): () => void {
   let from: [number, number] | null = null, way: '' | 'hours' | 'view' = '', size = 1, tall = 0, frame = 0;
   const gaps = (e: TouchEvent): [number, number] => [Math.abs(e.touches[0].clientX - e.touches[1].clientX), Math.abs(e.touches[0].clientY - e.touches[1].clientY)];
-  const main = () => body.querySelector<HTMLElement>('main'), sheet = () => body.querySelector<HTMLElement>('.pg:not([inert]) .gscroll');
-  const mid = (e: TouchEvent, el: HTMLElement) => (e.touches[0].clientY + e.touches[1].clientY) / 2 - el.getBoundingClientRect().top;
+  const main = () => body.querySelector<HTMLElement>('main'), sheet = () => body.querySelector<HTMLElement>('.slide, .pg:not([inert]) .gscroll');
+  const mid = (e: TouchEvent, el: HTMLElement) => (e.touches[0].clientY + e.touches[1].clientY) / 2 - el.getBoundingClientRect().top - headOf(el);
   const start = (e: TouchEvent) => {
     if (e.touches.length !== 2 || innerWidth >= 900 || !SPAN[ui.view]) { end(); return; }
     e.preventDefault();
