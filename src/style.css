@@ -64,7 +64,7 @@ button:disabled { cursor: default; }
 :focus-visible { outline: 2.5px solid var(--link); outline-offset: 1px; }
 h1, h2, h3, p { margin: 0; }
 svg { display: block; flex: none; }
-.lb { fill: light-dark(#d9283a, #17171a); } .ls { fill: light-dark(#fff, #ee3e4f); } .lh { fill: light-dark(#7d0f1d, #a01a2b); } .lc { stroke: light-dark(#d9283a, #fff); }
+.lb1 { stop-color: light-dark(#8d7bff, #2f3036); } .lb2 { stop-color: light-dark(#5136e0, #131316); } .ls1 { stop-color: light-dark(#fff, #b3a6ff); } .ls2 { stop-color: light-dark(#fff, #7a63ff); }
 small { display: block; font-size: 13px; color: var(--sub); font-weight: 400; line-height: 1.35; }
 .sub { color: var(--sub); font-size: 14px; }
 .grow { flex: 1; min-width: 0; } .el { overflow: hidden; text-overflow: ellipsis; } .pre { white-space: pre-wrap; overflow-wrap: anywhere; }
