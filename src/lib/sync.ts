@@ -1,6 +1,7 @@
 import { createClient, type RealtimeChannel, type SupabaseClient } from '@supabase/supabase-js';
 import { CLOUD, SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 import { t } from './i18n.ts';
+import { fromCloud, toCloud } from './icons.ts';
 import { store } from './store.ts';
 import type { Member, Row, Table, Tables } from './types.ts';
 
@@ -131,7 +132,7 @@ class Sync {
   private async send(tb: Table, rows: Tables[Table][]) {
     if (!rows.length) return;
     // deno-lint-ignore no-explicit-any
-    const body = rows.map((r) => { const { updated_at: _u, ...x } = r as any; if (tb === 'calendars') delete x.owner_email; return x; });
+    const body = rows.map((r) => { const { updated_at: _u, ...x } = (tb === 'events' ? toCloud(r as Tables['events']) : r) as any; if (tb === 'calendars') delete x.owner_email; return x; });
     const { error, status } = await supa.from(REMOTE[tb]).upsert(body);
     if (!error) { for (const r of rows) await store.clean(tb, r.id, r.edited_at); return; }
     // Refused for good: missing rights (42501), calendar gone (23503) or a value the server rejects (22*, 23*).
@@ -140,7 +141,7 @@ class Sync {
     const now = await supa.from(REMOTE[tb]).select('*').eq('id', rows[0].id).maybeSingle();
     if (now.error) throw now.error;
     await store.drop(tb, [rows[0].id]);
-    if (now.data) await store.applyRemote(tb, [now.data]);
+    if (now.data) await store.applyRemote(tb, incoming(tb, [now.data]));
     this.notify(t('rejected'));
   }
 
@@ -153,7 +154,7 @@ class Sync {
       const { data, error } = await q;
       if (error) throw error;
       const rows = data as (Row & { updated_at: string })[];
-      await store.applyRemote(tb, rows as unknown as Tables[Table][]);
+      await store.applyRemote(tb, incoming(tb, rows));
       if (rows.length) { const u = rows[rows.length - 1].updated_at; if (!last || u > last) last = u; }
       // The server may cap pages below what was asked for, so only an empty page ends the list.
       if (!rows.length) return last;
@@ -219,5 +220,6 @@ class Sync {
     store.emit();
   }
 }
+const incoming = (tb: Table, rows: unknown[]) => (tb === 'events' ? (rows as Tables['events'][]).map(fromCloud) : rows) as Tables[Table][];
 const newest = (rows: Iterable<unknown>) => { let m: string | null = null; for (const r of rows) { const u = (r as { updated_at?: string }).updated_at; if (u && (!m || u > m)) m = u; } return m; };
 export const sync = new Sync();

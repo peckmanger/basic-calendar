@@ -6,16 +6,20 @@ import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, HOUR, MIN, monday, month1, now, today, wd, weekNo } from '../lib/util.ts';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
 import { readCall } from '../lib/video.ts';
+import { EvIcon } from './bits.tsx';
+import { iconOf } from '../lib/icons.ts';
+import { RoomyMonths, RoomyWeek } from './roomy.tsx';
 import { useEndless } from './scroll.ts';
 import { colorOf, holColor, holidayOn, holText, moveOcc, push, set, tapSlot, ui } from './state.ts';
 
-const px = (n: number) => n + 'px';
-const open = (occ: Occ) => () => { if (!justDragged()) push({ k: 'details', occ }); };
-const label = (o: Occ) => `${o.ev.title || t('untitled')}, ${f(o.start, { weekday: 'long', day: 'numeric', month: 'long' })}${o.allDay ? ', ' + t('allDay') : `, ${fTime(o.start)} – ${fTime(o.end)}`}`;
-const can = (o: Occ) => store.canEdit(o.ev.calendar_id);
-const long = (o: Occ) => o.allDay || o.end - o.start >= DAY;
+export const px = (n: number) => n + 'px';
+export const open = (occ: Occ) => () => { if (!justDragged()) push({ k: 'details', occ }); };
+export const label = (o: Occ) => `${o.ev.title || t('untitled')}, ${f(o.start, { weekday: 'long', day: 'numeric', month: 'long' })}${o.allDay ? ', ' + t('allDay') : `, ${fTime(o.start)} – ${fTime(o.end)}`}`;
+const Ic = ({ o, s = 12 }: { o: Occ; s?: number }) => { const n = iconOf(o.ev); return n ? <EvIcon n={n} s={s} /> : null; };
+export const can = (o: Occ) => store.canEdit(o.ev.calendar_id);
+export const long = (o: Occ) => o.allDay || o.end - o.start >= DAY;
 const lastDay = (o: Occ) => Math.max(dayOf(o.start), dayOf(o.end - 1));
-const withGhost = (l: Occ[], g: Ghost | null) => (g ? l.map((o) => (o.key === g.key ? { ...o, start: g.start, end: g.end } : o)) : l);
+export const withGhost = (l: Occ[], g: Ghost | null) => (g ? l.map((o) => (o.key === g.key ? { ...o, start: g.start, end: g.end } : o)) : l);
 
 function useNow() {
   const [, tick] = useState(0);
@@ -25,7 +29,7 @@ function useNow() {
 
 interface Bar { occ: Occ | null; hol?: string; a: number; b: number; lane: number; cutL: boolean; cutR: boolean }
 /** Packs day-spanning events and holidays of a row of days into lanes. */
-function bars(days: number[], occs: Occ[]): Bar[] {
+export function bars(days: number[], occs: Occ[]): Bar[] {
   const from = days[0], n = days.length, out: Bar[] = [], used: boolean[][] = [];
   const place = (a: number, b: number) => { let l = 0; for (;; l++) { used[l] ??= []; let free = true; for (let i = a; i <= b; i++) if (used[l][i]) free = false; if (free) { for (let i = a; i <= b; i++) used[l][i] = true; return l; } } };
   days.forEach((d, i) => { const h = holidayOn(d); if (h) out.push({ occ: null, hol: h, a: i, b: i, lane: place(i, i), cutL: false, cutR: false }); });
@@ -37,13 +41,13 @@ function bars(days: number[], occs: Occ[]): Bar[] {
   }
   return out;
 }
-const sortDay = (l: Occ[]) => [...l].sort((a, b) => +long(b) - +long(a) || (long(a) ? b.end - b.start - (a.end - a.start) : 0) || a.start - b.start);
+export const sortDay = (l: Occ[]) => [...l].sort((a, b) => +long(b) - +long(a) || (long(a) ? b.end - b.start - (a.end - a.start) : 0) || a.start - b.start);
 
 // Weeks from 1950 to 2100, one row each.
 const W0 = monday(Date.UTC(1950, 0, 1)), WEEKS = Math.floor((Date.UTC(2100, 0, 1) - W0) / (7 * DAY));
 const rowOf = (d: number) => Math.max(0, Math.min(WEEKS - 6, Math.round((monday(d) - W0) / (7 * DAY))));
 /** The date to keep while scrolling: today if it is in view, otherwise the first day. */
-const inside = (from: number, to: number) => { const td = today(); return td >= from && td < to ? td : from; };
+export const inside = (from: number, to: number) => { const td = today(); return td >= from && td < to ? td : from; };
 
 /** One row of the month view. */
 function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: number; top: number; h: number; first: number; wide: boolean; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
@@ -69,14 +73,14 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
         return (
           <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
             onPointerDown={(e) => can(o) && startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
-            {timed && <i class="dot" />}{timed && <span class="tm">{fTime(o.start)}</span>}{o.ev.title || t('untitled')}
+            {timed && <i class="dot" />}{timed && <span class="tm">{fTime(o.start)}</span>}<Ic o={o} />{o.ev.title || t('untitled')}
           </button>
         );
       })}
     </div>
   );
 }
-const DayNames = ({ wide }: { wide: boolean }) => <div class="wds" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span key={i}>{wide ? fWd(W0 + i * DAY) : f(W0 + i * DAY, { weekday: 'narrow' })}</span>)}</div>;
+export const DayNames = ({ wide }: { wide: boolean }) => <div class="wds" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span key={i}>{wide ? fWd(W0 + i * DAY) : f(W0 + i * DAY, { weekday: 'narrow' })}</span>)}</div>;
 /** Height inside the padding, kept up to date. */
 function useHeight(ref: RefObject<HTMLElement | null>) {
   const [h, setH] = useState(0);
@@ -84,7 +88,7 @@ function useHeight(ref: RefObject<HTMLElement | null>) {
   return h;
 }
 
-export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store.settings.monthScroll === 'x' ? <MonthPages key="x" date={date} wide={wide} /> : <MonthList key="y" date={date} wide={wide} />);
+export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store.settings.monthScroll === 'x' ? <MonthPages key="x" date={date} wide={wide} /> : !wide && store.settings.look === 'glass' ? <RoomyMonths key="g" date={date} /> : <MonthList key="y" date={date} wide={wide} />);
 
 /** Up and down: the weeks run on without a break. */
 function MonthList({ date, wide }: { date: number; wide: boolean }) {
@@ -115,7 +119,7 @@ function MonthPages({ date, wide }: { date: number; wide: boolean }) {
 function MonthPage({ first, wide }: { first: number; wide: boolean }) {
   const ref = useRef<HTMLDivElement>(null), rows = Math.ceil((wd(first) + (month1(first, 1) - first) / DAY) / 7), h = useHeight(ref) / rows, [ghost, setGhost] = useState<Ghost | null>(null);
   const r0 = Math.round((monday(first) - W0) / (7 * DAY)), base = store.occurrences(monday(first), monday(first) + rows * 7 * DAY), occs = sortDay(withGhost(base, ghost));
-  return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => <Week key={i} r={r0 + i} top={i * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
+  return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => !wide && store.settings.look === 'glass' ? <RoomyWeek key={i} from={monday(first) + i * 7 * DAY} month={first} top={i * h} h={h} base={base} occs={occs} ghost={ghost} setGhost={setGhost} /> : <Week key={i} r={r0 + i} top={i * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
 }
 
 /** Pages side by side: swipe, or scroll sideways, to go on. */
@@ -200,7 +204,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
           {days.map((d) => <div key={d} class="adc" data-day={d} onClick={() => !justDragged() && tapSlot({ start: d, end: d + DAY, allDay: true })} />)}
           {top.map((x) => {
             const st = { left: `calc(${(x.a / n) * 100}% + 1px)`, width: `calc(${((x.b - x.a + 1) / n) * 100}% - 4px)`, top: px(x.lane * 24 + 1) };
-            return x.occ ? <button type="button" key={x.occ.key} class={`chip ${colorOf(x.occ)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === x.occ.key ? ' drag' : ''}`} style={st} aria-label={label(x.occ)} onClick={open(x.occ)} onPointerDown={drag(x.occ, 'move', false)}>{x.occ.ev.title || t('untitled')}</button> : <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
+            return x.occ ? <button type="button" key={x.occ.key} class={`chip ${colorOf(x.occ)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === x.occ.key ? ' drag' : ''}`} style={st} aria-label={label(x.occ)} onClick={open(x.occ)} onPointerDown={drag(x.occ, 'move', false)}><Ic o={x.occ} s={14} />{x.occ.ev.title || t('untitled')}</button> : <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
           })}
         </div>
       </div>
@@ -215,7 +219,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
                 return (
                   <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${h < 34 ? ' tiny' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
                     onClick={(ev) => { ev.stopPropagation(); open(o)(); }} onPointerDown={drag(o, 'move', true)} onContextMenu={(ev) => ev.preventDefault()}>
-                    <b>{o.ev.title || t('untitled')}</b>
+                    <b><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b>
                     {(h > 34 || of === 1) && <span>{ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start)}</span>}
                     {h > 54 && o.ev.location && <span class="lo">{o.ev.location}</span>}
                     {h > (o.ev.location ? 72 : 54) && o.ev.video_url && <span class="lo">{readCall(o.ev.video_url)?.service || t('video')}</span>}

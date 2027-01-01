@@ -50,6 +50,8 @@ Reminders, previews of links and the flight search each need a small function on
 2. Open [`02_reminders.sql`](../supabase/migrations/02_reminders.sql), copy it into the SQL Editor, put your project address into the last line and run it. There is no secret to copy: the database made its own in step 1.
 3. Wait a minute, then turn notifications on in the app under **Einstellungen**, once per device.
 
+Supabase pauses free projects that are hardly used for a week. Once `cal-reminders` is uploaded, the job **Keep Supabase awake** under **Actions** prevents that by asking the database every four hours. If it ever turns red, open the Supabase dashboard and see whether the project is paused. GitHub may switch the schedule off if nothing changes in the repository for 60 days. The job renews itself to avoid that; if it was switched off anyway, open it under **Actions** and choose **Enable workflow**.
+
 ## 6. Flight search (optional)
 
 Flights can always be entered by hand. To find them by number or route:

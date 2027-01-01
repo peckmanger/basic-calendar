@@ -7,7 +7,7 @@ import { dayOf, hashId, toMs, toWall, zone, uid } from './util.ts';
 
 export type Scope = 'one' | 'following' | 'all';
 /** start and end are wall times on this device. */
-export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'video_url' | 'links' | 'flight' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day'>> & { start?: number; end?: number };
+export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'video_url' | 'links' | 'flight' | 'icon' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day'>> & { start?: number; end?: number };
 export type Item = { [T in Table]: { table: T; after: Tables[T] } }[Table];
 export interface Source { events: Map<string, Ev>; overrides(id: string): Ev[]; files(e: Ev): Attachment[] }
 
@@ -127,6 +127,6 @@ export function deleteEvent(src: Source, occ: Occ, scope: Scope): Item[] {
 /** A copy of what is shown on screen: a single event, placed on another day at the same time (or at a given time). */
 export function pasteEvent(src: Source, occ: Occ, day: number, calendar: string): Item[] {
   const s = dayOf(day) + (occ.start - dayOf(occ.start));
-  const e = newEvent({ title: occ.ev.title, notes: occ.ev.notes, video_url: occ.ev.video_url, links: occ.ev.links, flight: occ.ev.flight && 'from' in occ.ev.flight ? occ.ev.flight : null, location: occ.ev.location, lat: occ.ev.lat, lng: occ.ev.lng, reminders: occ.ev.reminders, all_day: occ.allDay, calendar_id: calendar, start: s, end: s + occ.end - occ.start });
+  const e = newEvent({ title: occ.ev.title, notes: occ.ev.notes, video_url: occ.ev.video_url, links: occ.ev.links, flight: occ.ev.flight && 'from' in occ.ev.flight ? occ.ev.flight : null, location: occ.ev.location, lat: occ.ev.lat, lng: occ.ev.lng, reminders: occ.ev.reminders, all_day: occ.allDay, icon: occ.ev.icon ?? '', calendar_id: calendar, start: s, end: s + occ.end - occ.start });
   return [ev(e), ...adopt(src.files(occ.ev), e)];
 }
