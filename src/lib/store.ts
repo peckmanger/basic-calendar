@@ -10,7 +10,7 @@ import { deviceZone, hashId, setZone, uid, zone } from './util.ts';
 const DB = 'basic-calendar';
 export const LOCAL_USER = 'local';
 export const COLORS = ['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'sky', 'cyan', 'teal', 'mint', 'lime', 'olive', 'amber', 'coral', 'crimson', 'pink', 'magenta', 'lavender', 'indigo', 'navy', 'brown', 'sand', 'grey', 'graphite'];
-const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '' };
+const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '', count: [] };
 
 export interface FileRec { path: string; blob: Blob; uploaded: boolean }
 export interface Change { table: Table; before: Row1 | null; after: Row1 }

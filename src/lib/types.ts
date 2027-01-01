@@ -16,6 +16,8 @@ export interface Settings {
   hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[]; sauger: SaugerLink | null;
   /** The calendar new events start in; empty means the one used last. */
   defCal: string;
+  /** Events with a countdown, by the id of the event or its series. Each person chooses their own. */
+  count: string[];
 }
 export interface SettingsRow extends Row { data: Partial<Settings> }
 export interface Tables { calendars: Calendar; events: Ev; attachments: Attachment; settings: SettingsRow }

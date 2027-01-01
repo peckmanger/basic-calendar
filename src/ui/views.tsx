@@ -56,7 +56,7 @@ function tooLong(o: Occ | null, text: string, w: number) {
   if (!pen) return false;
   const timed = !!o && !long(o);
   pen.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
-  return pen.measureText(text).width + (timed ? pen.measureText(fTime(o.start)).width + 22 : o && iconOf(o.ev) ? 15 : 0) > w - 17;
+  return pen.measureText(text).width + (timed ? pen.measureText(fTime(o.start)).width + 20 : o && iconOf(o.ev) ? 15 : 0) > w - 14;
 }
 /**
  * Gives long titles a second line where a day has lines left. Returns the first line of each bar and how many it takes.
@@ -88,7 +88,7 @@ function Week({ r, top, h, w, first, wide, base, occs, ghost, setGhost }: { r: n
       {days.map((d, i) => {
         const out = month1(d) !== first, one = new Date(d).getUTCDate() === 1, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
         return (
-          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
+          <div key={d} data-day={d} class={'cell' + (i > 4 ? ' we' : '') + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
             <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
             {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); openDay(d, e.currentTarget); }}>{t('more', hidden)}</button>}
           </div>
@@ -96,13 +96,13 @@ function Week({ r, top, h, w, first, wide, base, occs, ghost, setGhost }: { r: n
       })}
       {b.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= limit[i]) return false; return true; }).map((x) => {
         const o = x.occ, { lane: at, lines } = room?.get(x) ?? { lane: x.lane, lines: 1 }, two = lines > 1 ? ' two' : '', st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + at * lane), height: px(lines * lane - 2) };
-        if (!o) return <div key={'h' + x.a} class={'chip ' + holColor() + two} style={st} title={x.hol}>{two ? <span>{x.hol}</span> : x.hol}</div>;
+        if (!o) return <div key={'h' + x.a} class={'chip ' + holColor() + two} style={st} title={x.hol}>{two ? <span class="tt">{x.hol}</span> : x.hol}</div>;
         const timed = wide && !long(o);
-        const text = <>{timed ? <>{iconOf(o.ev) ? <Ic o={o} s={14} /> : <i class="dot" />}{two && '\u2060'}<span class="tm">{fTime(o.start)}</span>{two && '\u200b'}</> : <Ic o={o} />}{o.ev.title || t('untitled')}</>;
+        const text = <>{timed ? <>{iconOf(o.ev) ? <Ic o={o} s={14} /> : <i class="dot" />}<span class="tm">{fTime(o.start)}</span></> : <Ic o={o} />}{two ? <span class="tt">{o.ev.title || t('untitled')}</span> : o.ev.title || t('untitled')}</>;
         return (
           <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${two}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
             onPointerDown={(e) => can(o) && startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
-            {two ? <span>{text}</span> : text}
+            {text}
           </button>
         );
       })}
@@ -288,7 +288,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
       <div class="allday" style={{ height: px(rows * 24 + 5) }}>
         <span class="gut">{rows > 0 && <small>{t('allDay')}</small>}</span>
         <div class="adbox">
-          {days.map((d) => <div key={d} class="adc" data-day={d} onClick={() => !justDragged() && tapSlot({ start: d, end: d + DAY, allDay: true })} />)}
+          {days.map((d) => <div key={d} class={'adc' + (wd(d) > 4 ? ' we' : '')} data-day={d} onClick={() => !justDragged() && tapSlot({ start: d, end: d + DAY, allDay: true })} />)}
           {top.map((x) => {
             const st = { left: `calc(${(x.a / n) * 100}% + 1px)`, width: `calc(${((x.b - x.a + 1) / n) * 100}% - 4px)`, top: px(x.lane * 24 + 1) };
             return x.occ ? <button type="button" key={x.occ.key} class={`chip ${colorOf(x.occ)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === x.occ.key ? ' drag' : ''}`} style={st} aria-label={label(x.occ)} onClick={open(x.occ)} onPointerDown={drag(x.occ, 'move', false)}><Ic o={x.occ} s={14} />{x.occ.ev.title || t('untitled')}</button> : <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
@@ -307,7 +307,7 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
           {menu()}
           <div class="gut">{Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: px((i + 1) * HH) }}>{String(i + 1).padStart(2, '0')}:00</span>)}</div>
           {days.map((d) => (
-            <div key={d} class={'col' + (d === td ? ' now' : '')} data-day={d} style={{ backgroundSize: `100% ${HH}px` }}
+            <div key={d} class={'col' + (wd(d) > 4 ? ' we' : '') + (d === td ? ' now' : '')} data-day={d} style={{ '--hh': px(HH) }}
               onClick={(e) => { if (justDragged()) return; const y = e.clientY - e.currentTarget.getBoundingClientRect().top, s = d + Math.max(0, Math.min(23 * 60, Math.floor((y / HH) * 2) * 30)) * MIN; tapSlot({ start: s, end: s + HOUR, allDay: false }); }}>
               {held && d === hd && <Handles o={held} d={d} HH={HH} boxes={layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d)} drag={drag} />}
               {layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d).map(({ o, s, e, col, of }) => {

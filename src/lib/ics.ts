@@ -34,15 +34,16 @@ function vtimezone(tz: string): string[] {
 }
 
 /** Other apps have no field for flights, so both ends are written out in local time. */
-function flightLines(e: Ev, fl: Flight): string {
+export function flightLines(e: Ev, fl: Flight): string {
   const { dep, arr } = flightTimes(e, fl);
   return [[fl.from, dep] as const, [fl.to, arr] as const].map(([p, at]) => `${p.iata} ${toWall(at).slice(0, 16).replace('T', ' ')} ${portText(p)}${p.terminal ? `, Terminal ${p.terminal}` : ''}`).join('\n');
 }
 
-export function exportIcs(events: Ev[], cals: Calendar[]): string {
+/** `bare` leaves out what is nobody else's business: the names and colours of the calendars. */
+export function exportIcs(events: Ev[], cals: Calendar[], bare = false): string {
   const byId = new Map(cals.map((c) => [c.id, c]));
   const live = events.filter((e) => !e.deleted && byId.has(e.calendar_id));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Basic Calendar//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + esc(cals.length === 1 ? cals[0].name : 'Basic Calendar'), ...[...new Map(cals.map((c) => [esc(c.name), c.color]))].map(([n, c]) => `X-BASIC-CALENDAR;COLOR=${c}:${n}`)];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Basic Calendar//DE', 'CALSCALE:GREGORIAN', ...(bare ? [] : ['X-WR-CALNAME:' + esc(cals.length === 1 ? cals[0].name : 'Basic Calendar'), ...[...new Map(cals.map((c) => [esc(c.name), c.color]))].map(([n, c]) => `X-BASIC-CALENDAR;COLOR=${c}:${n}`)])];
   for (const tz of new Set(live.filter((e) => !e.all_day && e.tz !== 'UTC').map((e) => e.tz))) lines.push(...vtimezone(tz));
   const time = (k: string, w: string, e: Ev) => (e.all_day ? `${k};VALUE=DATE:${cd(w).slice(0, 8)}` : e.tz === 'UTC' ? `${k}:${cd(w)}Z` : `${k};TZID=${e.tz}:${cd(w)}`);
   for (const e of live) {
@@ -68,7 +69,7 @@ export function exportIcs(events: Ev[], cals: Calendar[]): string {
     if (call) lines.push('CONFERENCE;VALUE=URI;FEATURE=VIDEO:' + call.url);
     e.links.forEach((l, i) => lines.push((i ? 'ATTACH:' : 'URL:') + l.url));
     if (e.icon) lines.push('X-BASIC-CALENDAR-ICON:' + e.icon);
-    lines.push('CATEGORIES:' + esc(cal.name));
+    if (!bare) lines.push('CATEGORIES:' + esc(cal.name));
     for (const m of e.reminders ?? (e.all_day ? cal.reminders_all_day : cal.reminders)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title || 'Termin'), `TRIGGER:${m > 0 ? '-' : ''}PT${Math.abs(m)}M`, 'END:VALARM');
     lines.push('END:VEVENT');
   }

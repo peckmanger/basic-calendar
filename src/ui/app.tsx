@@ -1,3 +1,4 @@
+import { Countdowns, CountStrip, ShareDialog } from './glance.tsx';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { f, t } from '../lib/i18n.ts';
 import { CLOUD } from '../lib/config.ts';
@@ -84,15 +85,16 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
         </>
       )}
       <ZoneBar />
+      {!wide && view === 'month' && <CountStrip />}
       <div class="body" ref={body}>
-        {wide && ui.side && <aside aria-label={t('cals')}><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => { resetHours(); set({ date: d }); }} /><CalendarList /></aside>}
+        {wide && ui.side && <aside aria-label={t('cals')}><Countdowns /><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => { resetHours(); set({ date: d }); }} /><CalendarList /></aside>}
         <main key={view} class={'v-' + view}>
           {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <>{!wide && view === 'day' && <Strip date={date} />}<Pages date={date} n={SPAN[view]} wide={wide} /></>}
         </main>
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
       {!wide && ui.drawer && <Drawer />}
-      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'import' ? <ImportDialog key={i} sources={p.sources} /> : p.k === 'sauger' ? <SaugerDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      {ui.panels.map((p, i) => p.k === 'share' ? <ShareDialog key={i} occ={p.occ} /> : p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'import' ? <ImportDialog key={i} sources={p.sources} /> : p.k === 'sauger' ? <SaugerDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
       <Bars />
     </div>
   );
@@ -105,7 +107,7 @@ function Refresh({ s }: { s: number }) {
 function Drawer() {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { const d = ref.current!; d.showModal(); return () => d.close(); }, []);
-  return <dialog ref={ref} class="drawer" aria-label={t('cals')} onCancel={(e) => { e.preventDefault(); set({ drawer: false }); }} onPointerDown={(e) => { if (e.target === ref.current) set({ drawer: false }); }}><div class="dr-in"><header class="dlg-h"><h2>{t('app')}</h2><IconBtn n="x" label={t('close')} onClick={() => set({ drawer: false })} /></header><CalendarList /></div></dialog>;
+  return <dialog ref={ref} class="drawer" aria-label={t('cals')} onCancel={(e) => { e.preventDefault(); set({ drawer: false }); }} onPointerDown={(e) => { if (e.target === ref.current) set({ drawer: false }); }}><div class="dr-in"><header class="dlg-h"><h2>{t('app')}</h2><IconBtn n="x" label={t('close')} onClick={() => set({ drawer: false })} /></header><Countdowns /><CalendarList /></div></dialog>;
 }
 /** Undo and paste bars sit in the top layer, above open dialogs. */
 function Bars() {

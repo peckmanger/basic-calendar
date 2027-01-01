@@ -298,3 +298,11 @@ describe('calls and links', () => {
     expect((await preview('https://ok.example/', res, get))?.title).toBe('secret');
   });
 });
+
+it('leaves calendar names out of a file for other people', () => {
+  const cal = { id: C, owner: '', owner_email: '', name: 'Ganz privat', color: 'blue', reminders: [30], reminders_all_day: [], edited_at: '', deleted: false } as Calendar, e = { ...mk('2027-01-15T10:00', '2027-01-15T11:00'), reminders: [] };
+  const txt = exportIcs([e], [cal], true);
+  expect(txt).not.toMatch(/privat|CATEGORIES|VALARM|X-BASIC/);
+  expect(exportIcs([e], [cal])).toContain('CATEGORIES:Ganz privat');
+  expect(importIcs(txt, C2).events[0]).toMatchObject({ title: 'T', start_local: e.start_local, tz: 'Europe/Berlin' });
+});
