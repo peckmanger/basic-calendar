@@ -5,6 +5,7 @@ import { STATES } from '../lib/holidays.ts';
 import { exportIcs } from '../lib/ics.ts';
 import { readFiles } from '../lib/importer.ts';
 import { disablePush, enablePush, pushState, type PushState, refreshPush } from '../lib/push.ts';
+import { saugerCal } from '../lib/sauger.ts';
 import { COLORS, store } from '../lib/store.ts';
 import { supa, sync } from '../lib/sync.ts';
 import type { Calendar, CalSet, Occ } from '../lib/types.ts';
@@ -12,6 +13,7 @@ import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
 import { Dialog, Icon, IconBtn, Segs, Switch } from './bits.tsx';
 import { Reminders } from './event.tsx';
 import { Select } from './menu.tsx';
+import { SaugerSettings } from './sauger.tsx';
 import { ZoneSettings } from './zones.tsx';
 import { closeAll, colorOf, holColor, pop, push, run, set, snack, ui } from './state.ts';
 
@@ -23,7 +25,7 @@ export function CalendarList() {
     const on = !s.hidden.includes(c.id);
     return (
       <div class="calrow" key={c.id}>
-        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
+        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{c.id === saugerCal() && <span class="sub"><Icon n="edelweiss" s={19} w={1.6} /></span>}{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
         <IconBtn n="dots" s={18} label={`${t('editCal')}: ${c.name}`} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: c }); }} />
       </div>
     );
@@ -156,6 +158,7 @@ export function SettingsDialog() {
       <Switch on={s.holidays} label={t('hols')} sub={t('germany')} onChange={(holidays) => void store.setSettings({ holidays })} />
       {s.holidays && <HolidayState />}
       <ZoneSettings />
+      <SaugerSettings />
       <h3>{t('notif')}</h3>
       {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
         : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}

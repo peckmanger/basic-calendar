@@ -9,9 +9,11 @@ export interface Calendar extends Row {
 export interface Attachment extends Row { calendar_id: string; event_id: string; path: string; file_name: string; mime: string; size: number }
 export interface Member { calendar_id: string; user_id: string; email: string; role: 'viewer' | 'editor' }
 export interface CalSet { id: string; name: string; cals: string[] }
+/** Whose appointments are copied from the Sauger app, and when that last worked. */
+export interface SaugerLink { url: string; name: string; at: string }
 export interface Settings {
   lang: 'de' | 'en'; look: 'classic' | 'glass'; theme: 'auto' | 'light' | 'dark'; monthScroll: 'x' | 'y'; holidays: boolean; state: string; holidayColor: string; tzHome: string; tzMore: string[]; tzNow: string; tzUntil: string;
-  hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[];
+  hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[]; sauger: SaugerLink | null;
 }
 export interface SettingsRow extends Row { data: Partial<Settings> }
 export interface Tables { calendars: Calendar; events: Ev; attachments: Attachment; settings: SettingsRow }
