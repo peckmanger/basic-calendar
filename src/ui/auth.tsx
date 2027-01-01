@@ -33,7 +33,7 @@ const CodeInput = ({ value, onInput }: { value: string; onInput: (v: string) => 
 
 function Login({ onForgot }: { onForgot: () => void }) {
   const [email, setEmail] = useState(store.email), [pw, setPw] = useState('');
-  return <Form h={t('signIn')} sub={t('signSub')} go={t('go')} submit={async () => { const { error } = await supa.auth.signInWithPassword({ email: email.trim(), password: pw }); if (error) return why(error, t('badLogin')); await sync.check(); }} below={<button type="button" class="link" onClick={onForgot}>{t('forgot')}</button>}><Email value={email} onInput={setEmail} /><Password label={t('pw')} value={pw} onInput={setPw} /></Form>;
+  return <Form h={t('signIn')} sub={t(sync.badLink ? 'linkOld' : 'signSub')} go={t('go')} submit={async () => { const { error } = await supa.auth.signInWithPassword({ email: email.trim(), password: pw }); if (error) return why(error, t('badLogin')); await sync.check(); }} below={<button type="button" class="link" onClick={onForgot}>{t('forgot')}</button>}><Email value={email} onInput={setEmail} /><Password label={t('pw')} value={pw} onInput={setPw} /></Form>;
 }
 async function verify(factorId: string, code: string): Promise<string | void> {
   const { error } = await supa.auth.mfa.challengeAndVerify({ factorId, code });
@@ -70,5 +70,5 @@ function Reset({ back }: { back: () => void }) {
 }
 function NewPassword() {
   const [pw, setPw] = useState('');
-  return <Form h={t('newPwH')} sub={t('newPwSub')} go={t('save')} submit={async () => { const { error } = await supa.auth.updateUser({ password: pw }); if (error && error.code !== 'same_password') return why(error, t('pwWeak')); sync.needPassword = false; await sync.check(); }}><Password label={t('pw')} value={pw} onInput={setPw} isNew /></Form>;
+  return <Form h={t(sync.firstPassword ? 'setPwH' : 'newPwH')} sub={t(sync.firstPassword ? 'setPwSub' : 'newPwSub')} go={t('go')} submit={async () => { const error = await sync.setPassword(pw); if (error) return why(error, t('pwWeak')); }}><Password label={t('pw')} value={pw} onInput={setPw} isNew /></Form>;
 }

@@ -16,7 +16,9 @@ Under **Authentication**:
 
 ## 3. Add people
 
-Under **Authentication > Users**, choose **Add user** and enter an email and a first password, or send an invitation. At the first sign-in the app asks each person to set up an authenticator app.
+Under **Authentication > Users**, choose **Add user** and enter an email and a first password, or send an invitation. People who were invited choose their password first. At the first sign-in the app asks each person to set up an authenticator app.
+
+If someone has no password yet or forgot it, **Passwort vergessen?** on the sign-in page sends them a new link.
 
 If someone loses their phone, delete their authenticator factor for that user in Supabase. They then set up a new one at the next sign-in.
 
