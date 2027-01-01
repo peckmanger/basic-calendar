@@ -35,7 +35,7 @@ export function SaugerDialog() {
     }
   };
   return (
-    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><EvIcon n="edelweiss" s={28} w={1.7} /></span>}>
+    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><EvIcon n="edelweiss" s={28} /></span>}>
       <form id="sauger" onSubmit={go}>
         <p class="sub">{t('sgSub')}</p>
         <label class="fl">{t('sgUrl')}<input class="inp" type="text" inputMode="url" autocapitalize="off" autocorrect="off" spellcheck={false} required maxLength={300} placeholder="https://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /></label>

@@ -35,9 +35,9 @@ export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: 
       ))}
       {shown.map((x) => {
         const o = x.occ, st = { ...at(x.a, x.b - x.a + 1), top: px(HEAD + x.lane * LINE), height: px(LINE - 2) };
-        if (!o) return <div key={'h' + x.a} class={'chip pill ' + holColor()} style={st} title={x.hol}><i class="badge"><EvIcon n="flag" s={11} w={2.6} /></i><span>{x.hol}</span></div>;
+        if (!o) return <div key={'h' + x.a} class={'chip pill ' + holColor()} style={st} title={x.hol}><i class="badge"><EvIcon n="flag" s={11} /></i><span>{x.hol}</span></div>;
         const ic = iconOf(o.ev);
-        return <button type="button" key={o.key + x.a} class={`chip ${ic ? 'pill ' : ''}${colorOf(o)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)} onPointerDown={grab(o)}>{ic && <i class="badge"><EvIcon n={ic} s={11} w={2.6} /></i>}<span>{o.ev.title || t('untitled')}</span></button>;
+        return <button type="button" key={o.key + x.a} class={`chip ${ic ? 'pill ' : ''}${colorOf(o)}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)} onPointerDown={grab(o)}>{ic && <i class="badge"><EvIcon n={ic} s={11} /></i>}<span>{o.ev.title || t('untitled')}</span></button>;
       })}
       {cols.map(({ d, mine, timed }, i) => {
         const seen = mine.filter((x) => shown.includes(x)), lanes = seen.length ? Math.max(...seen.map((x) => x.lane)) + 1 : 0, y0 = HEAD + lanes * LINE, gone = mine.length - seen.length, free = room - lanes * LINE;
@@ -47,7 +47,7 @@ export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: 
           ...timed.slice(0, n).map((o, k) => {
             const large = k < big, top = y, ic = iconOf(o.ev);
             y += large ? BOX + 1 : LINE;
-            return <button type="button" key={o.key} class={`chip ${large ? 'tbox ' : ''}${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}`} style={{ ...at(i), top: px(top), height: px(large ? BOX - 2 : LINE - 2) }} aria-label={label(o)} onClick={open(o)} onPointerDown={grab(o)}><span>{ic && !large && <EvIcon n={ic} s={11} w={2.5} />}{o.ev.title || t('untitled')}</span>{large && <small>{ic && <EvIcon n={ic} s={12} w={2.4} />}{fTime(o.start)}</small>}</button>;
+            return <button type="button" key={o.key} class={`chip ${large ? 'tbox ' : ''}${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}`} style={{ ...at(i), top: px(top), height: px(large ? BOX - 2 : LINE - 2) }} aria-label={label(o)} onClick={open(o)} onPointerDown={grab(o)}><span>{ic && !large && <EvIcon n={ic} s={11} />}{o.ev.title || t('untitled')}</span>{large && <small>{ic && <EvIcon n={ic} s={12} />}{fTime(o.start)}</small>}</button>;
           }),
           hidden > 0 && <button type="button" key={'m' + d} class="more" style={{ ...at(i), top: px(y) }} aria-label={t('moreAria', hidden)} onClick={() => day(d)}>{t('more', hidden)}</button>,
         ];

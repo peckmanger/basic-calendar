@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ICONS } from '../lib/icons.ts';
+import { SHAPES } from '../lib/iconshapes.ts';
 import { t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 
@@ -9,14 +9,13 @@ const P: Record<string, string> = {
   menu: 'M4 6.5h16M4 12h16M4 17.5h16', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21', plus: 'M12 5v14M5 12h14', l: 'M15 5l-7 7 7 7', r: 'M9 5l7 7-7 7', x: 'M6 6l12 12M18 6 6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
   pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21M12 7.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
   video: 'M4 6.5h9.500a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H4a1.500 1.500 0 0 1-1.500-1.500V8A1.500 1.500 0 0 1 4 6.500M15.500 11l6-3.500v9l-6-3.500', link: 'M10 14a4.500 4.500 0 0 0 6.500.3l3-3a4.500 4.500 0 0 0-6.400-6.400l-1.400 1.400M14 10a4.500 4.500 0 0 0-6.500-.3l-3 3a4.500 4.500 0 0 0 6.400 6.400l1.400-1.400', globe: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M3 12h18M12 3c2.800 2.600 4 5.600 4 9s-1.200 6.400-4 9c-2.800-2.600-4-5.600-4-9s1.200-6.400 4-9',
-  plane: 'M10.200 13.800 3.500 11.300l1.200-1.200 7 .3 4.700-4.700c1-1 2.700-1.500 3.400-.8s.2 2.400-.8 3.400l-4.700 4.700.3 7-1.200 1.200-2.500-6.700-3 3 .3 2.300-.9.900-1.500-3-3-1.500.9-.9 2.300.3z',
   notes: 'M5 6h14M5 11h14M5 16h9', clip: 'M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.4 3.4 0 0 1 4.8 4.8L10 17a1.7 1.7 0 0 1-2.4-2.4l7.4-7.4', copy: 'M9 9h11v11H9zM15 9V4H4v11h5', trash: 'M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13', edit: 'M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z', dots: 'M12 5h.01M12 12h.01M12 19h.01', down: 'M7 10l5 5 5-5', sliders: 'M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5M8 14.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5', people: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7M2.5 20c0-3.5 3-5.5 6.5-5.5s6.5 2 6.5 5.5M16 4.5a3.3 3.3 0 0 1 0 6.4M18.5 15c2 .8 3 2.5 3 5', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3 2', cloud: 'M3 3l18 18M9 6.2A6 6 0 0 1 17.5 10a4 4 0 0 1 3 5.5M6.5 9.5A4.5 4.5 0 0 0 7.5 18H16',
 };
 export const Icon = ({ n, s = 22, w = 2 }: { n: string; s?: number; w?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'dots' ? 3.2 : w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
 );
 /** One of the icons for events. */
-export const EvIcon = ({ n, s = 14, w = 2.3 }: { n: string; s?: number; w?: number }) => <svg class="evi" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICONS[n]?.[0]} /></svg>;
+export const EvIcon = ({ n, s = 14 }: { n: string; s?: number }) => <svg class="evi" width={s} height={s} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d={SHAPES[n]} /></svg>;
 export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: string; onClick: (e: MouseEvent) => void; cls?: string; s?: number }) => (
   <button type="button" class={'ib ' + cls} aria-label={label} title={label} onClick={onClick}><Icon n={n} s={s} /></button>
 );

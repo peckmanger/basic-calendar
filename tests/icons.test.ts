@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { exportIcs, importIcs } from '../src/lib/ics.ts';
 import { findIcons, fromCloud, iconOf, ICONS, suggestIcons, toCloud } from '../src/lib/icons.ts';
+import { SHAPES } from '../src/lib/iconshapes.ts';
 import { newEvent } from '../src/lib/series.ts';
 import type { Ev } from '../src/lib/types.ts';
 
@@ -35,5 +36,8 @@ describe('icons', () => {
     expect(importIcs(text, 'd').events[0].icon).toBe('music');
     expect(importIcs(text.replace('ICON:music', 'ICON:nope'), 'd').events[0].icon).toBe('');
   });
-  it('has a drawing and words in both languages for each', () => { for (const [k, v] of Object.entries(ICONS)) expect(v.every((x) => x.length > 2), k).toBe(true); });
+  it('has a drawing and words in both languages for each', () => {
+    expect(Object.keys(SHAPES).sort()).toEqual(Object.keys(ICONS).sort());
+    for (const [k, v] of Object.entries(ICONS)) expect(v.length === 2 && v.every((x) => x.length > 2), k).toBe(true);
+  });
 });

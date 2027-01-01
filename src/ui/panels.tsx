@@ -26,7 +26,7 @@ export function CalendarList() {
     const on = !s.hidden.includes(c.id);
     return (
       <div class="calrow" key={c.id}>
-        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{c.id === saugerCal() && <span class="sub"><EvIcon n="edelweiss" s={19} w={1.9} /></span>}{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
+        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{c.id === saugerCal() && <span class="sub"><EvIcon n="edelweiss" s={19} /></span>}{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
         <IconBtn n="dots" s={18} label={`${t('editCal')}: ${c.name}`} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: c }); }} />
       </div>
     );
@@ -42,7 +42,7 @@ export function CalendarList() {
       {mine.map(row)}
       <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={`box ${holColor()}${s.holidays ? ' on' : ''}`}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button><IconBtn n="dots" s={18} label={`${t('edit')}: ${t('hols')}`} onClick={() => { set({ drawer: false }); push({ k: 'holidays' }); }} /></div>
       {shared.length > 0 && <><div class="sech"><h2>{t('sharedCals')}</h2></div>{shared.map(row)}</>}
-      <button type="button" class="row flbtn" onClick={() => { set({ drawer: false }); push({ k: 'flight', occ: null }); }}><Icon n="plane" /><span class="grow">{t('flAdd')}</span></button>
+      <button type="button" class="row flbtn" onClick={() => { set({ drawer: false }); push({ k: 'flight', occ: null }); }}><EvIcon n="plane" s={22} /><span class="grow">{t('flAdd')}</span></button>
       <button type="button" class="row setbtn" onClick={() => { set({ drawer: false }); push({ k: 'settings' }); }}><Icon n="sliders" /><span class="grow">{t('settings')}</span></button>
       <SyncLine />
     </div>
@@ -190,7 +190,7 @@ export function SearchDialog() {
   const [q, setQ] = useState(''), [cal, setCal] = useState(''), r = useMemo(() => search(q, cal), [q, cal, store.version]), n = r.up.length + r.past.length;
   const row = (o: Occ) => (
     <button type="button" class="hit" key={o.key} onClick={() => { set({ date: dayOf(o.start) }); push({ k: 'details', occ: o }); }}>
-      <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, { month: 'short', year: '2-digit' })}</small></span><i class={'bar ' + colorOf(o)} /><span class="grow el">{iconOf(o.ev) && <EvIcon n={iconOf(o.ev)!} s={16} w={2.1} />}{o.ev.title || t('untitled')}<small>{f(o.start, { weekday: 'short' })} {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}{o.ev.location ? ` · ${o.ev.location}` : ''}</small></span>{o.masterId && <Icon n="repeat" s={16} />}
+      <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, { month: 'short', year: '2-digit' })}</small></span><i class={'bar ' + colorOf(o)} /><span class="grow el">{iconOf(o.ev) && <EvIcon n={iconOf(o.ev)!} s={16} />}{o.ev.title || t('untitled')}<small>{f(o.start, { weekday: 'short' })} {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}{o.ev.location ? ` · ${o.ev.location}` : ''}</small></span>{o.masterId && <Icon n="repeat" s={16} />}
     </button>
   );
   return (

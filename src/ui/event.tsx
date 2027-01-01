@@ -56,7 +56,7 @@ export function Details({ occ }: { occ: Occ }) {
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
       {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push(fl ? { k: 'flight', occ } : { k: 'editor', occ })} />}
     </span>}>
-      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} w={2.1} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
       {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
