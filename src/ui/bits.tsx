@@ -21,7 +21,11 @@ export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: 
 );
 /** The app icon, drawn here so that it follows the theme chosen in the settings. The files in public/ are the same drawing. */
 export const Logo = ({ s = 34 }) => (
-  <svg class="logo" width={s} height={s} viewBox="0 0 512 512" aria-hidden="true"><rect class="lb" width="512" height="512" rx="115" /><path class="ls" d="M142 104h228a36 36 0 0 1 36 36v170l-98 98H142a36 36 0 0 1-36-36V140a36 36 0 0 1 36-36z" /><path class="lh" d="M142 104h228a36 36 0 0 1 36 36v48H106v-48a36 36 0 0 1 36-36z" /><path d="M406 310h-62a36 36 0 0 0-36 36v62z" fill="#ffb9c0" /><circle cx="186" cy="146" r="15" fill="#fff" /><circle cx="326" cy="146" r="15" fill="#fff" /><path class="lc" d="m178 290 44 44 78-88" fill="none" stroke-width="34" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  <svg class="logo" width={s} height={s} viewBox="0 0 512 512" aria-hidden="true">
+    <defs><linearGradient id="logo-b" x1="0" y1="0" x2="0" y2="1"><stop class="lb1" offset="0" /><stop class="lb2" offset="1" /></linearGradient><linearGradient id="logo-s" gradientUnits="userSpaceOnUse" x1="0" y1="90" x2="0" y2="410"><stop class="ls1" offset="0" /><stop class="ls2" offset="1" /></linearGradient></defs>
+    <rect width="512" height="512" rx="115" fill="url(#logo-b)" /><path d="M106 212v-30a62 62 0 0 1 62-62h176a62 62 0 0 1 62 62v30z" fill="url(#logo-s)" />
+    <g fill="none" stroke="url(#logo-s)" stroke-linecap="round"><rect x="106" y="120" width="300" height="286" rx="62" stroke-width="26" /><path d="M184 90v44M328 90v44" stroke-width="28" /><path d="M230 268h.01M282 268h.01M334 268h.01M178 336h.01M230 336h.01M282 336h.01" stroke-width="34" /></g>
+  </svg>
 );
 
 export function useStore() {
