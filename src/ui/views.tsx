@@ -127,7 +127,7 @@ function Pager({ k, count, base, wheel, now, onPage, page }: { k: number; count:
   useEffect(() => {
     // A mouse wheel only turns one way: here it turns the pages. In the hour grid that needs Shift or the day names, as the wheel moves the hours.
     const el = ref.current!, turn = (e: WheelEvent) => {
-      if (!e.shiftKey && !(Math.abs(e.deltaY) > Math.abs(e.deltaX) && (wheel === 'any' || (e.target as HTMLElement).closest('.ghead')))) return;
+      if (!e.shiftKey && !(Math.abs(e.deltaY) > Math.abs(e.deltaX) && (wheel === 'any' || (e.target as HTMLElement).closest('.ghead, .allday')))) return;
       e.preventDefault();
       const d = e.deltaY || e.deltaX, quiet = e.timeStamp - turned.current;
       if (Math.abs(d) < 4 || quiet < 350) return;
@@ -187,13 +187,13 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
     startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget as HTMLElement, e, mode, scroller: ref.current, perPx: inGrid ? 60 / HH : 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) });
   };
   return (
-    <div class={'grid n' + n}>
-      <div class="ghead">
+    <div class={'grid n' + n} role="group" aria-label={n === 1 ? f(start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : undefined}>
+      {n > 1 && <div class="ghead">
         <span class="gut kw">{n === 7 ? `${t('kw')} ${weekNo(start)}` : ''}</span>
         {days.map((d) => (
           <button type="button" key={d} class={'gd' + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => set({ date: d, view: 'day' })}><small>{fWd(d)}</small><b>{new Date(d).getUTCDate()}</b></button>
         ))}
-      </div>
+      </div>}
       <div class="allday" style={{ height: px(rows * 24 + 5) }}>
         <span class="gut">{rows > 0 && <small>{t('allDay')}</small>}</span>
         <div class="adbox">

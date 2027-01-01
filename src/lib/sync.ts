@@ -111,6 +111,14 @@ class Sync {
     this.running = null;
   }
 
+  /** For the button: syncs now and says how it went. */
+  async refresh() {
+    if (!navigator.onLine) { this.notify(t('offline')); return; }
+    if (this.step !== 'in') await this.check();
+    await this.run();
+    this.notify(t(this.step === 'in' && store.syncState === 'idle' ? 'fresh' : 'syncErr'));
+  }
+
   private async push() {
     for (const tb of ORDER) {
       const ids = [...store.dirty.keys()].filter((k) => k.startsWith(tb + ':')).map((k) => k.slice(tb.length + 1));

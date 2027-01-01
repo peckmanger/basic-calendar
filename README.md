@@ -9,7 +9,7 @@ A simple calendar that installs on iPhone, Mac and Windows as a web app and keep
 - Quick add: "Zahnarzt Freitag 15 Uhr" or "Dentist Friday 3pm"
 - German public holidays, nationwide or per state
 - Flights with airports, terminals and local times; an outbound and a return flight make a trip
-- Place suggestions, search, `.ics` import and export
+- Place suggestions, search, `.ics` import and export (several calendars at once, also the `.zip` from Google Calendar)
 - Two looks (Classic and Glass), light and dark, German and English
 - Works offline; changes sync later
 - Sign-in with email, password and an authenticator app. Nobody can register on their own.
