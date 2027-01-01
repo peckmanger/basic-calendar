@@ -2,6 +2,7 @@ import { createClient, type RealtimeChannel, type SupabaseClient } from '@supaba
 import { CLOUD, SUPABASE_KEY, SUPABASE_URL } from './config.ts';
 import { t } from './i18n.ts';
 import { fromCloud, toCloud } from './icons.ts';
+import { pullSauger, pullSaugerIfDue } from './sauger.ts';
 import { store } from './store.ts';
 import type { Member, Row, Table, Tables } from './types.ts';
 
@@ -32,7 +33,7 @@ class Sync {
   private channel: RealtimeChannel | null = null;
 
   async start() {
-    if (!CLOUD) { await store.seed(); return; }
+    if (!CLOUD) { await store.seed(); void pullSaugerIfDue(); return; }
     store.onDirty = () => this.soon(400);
     supa.auth.onAuthStateChange((ev) => {
       if (ev === 'PASSWORD_RECOVERY') this.reset = true;
@@ -107,6 +108,7 @@ class Sync {
         store.syncState = 'error';
       }
       store.synced();
+      if (store.syncState === 'idle') void pullSaugerIfDue();
     })();
     await this.running;
     this.running = null;
@@ -117,7 +119,8 @@ class Sync {
     if (!navigator.onLine) { this.notify(t('offline')); return; }
     if (this.step !== 'in') await this.check();
     await this.run();
-    this.notify(t(this.step === 'in' && store.syncState === 'idle' ? 'fresh' : 'syncErr'));
+    const ok = this.step === 'in' && store.syncState === 'idle', sauger = !ok || await pullSauger().then(() => true, (e) => { console.warn('sauger', e); return false; });
+    this.notify(t(!ok ? 'syncErr' : sauger ? 'fresh' : 'sgFail'));
   }
 
   private async push() {

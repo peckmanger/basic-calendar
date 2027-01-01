@@ -9,6 +9,7 @@ A simple calendar that installs on iPhone, Mac and Windows as a web app and keep
 - Quick add: "Zahnarzt Freitag 15 Uhr" or "Dentist Friday 3pm"
 - German public holidays, nationwide or per state
 - Flights with airports, terminals and local times; an outbound and a return flight make a trip
+- Copies one person's appointments from the Sauger app into a calendar of their own
 - Place suggestions, search, `.ics` import and export (several calendars at once, also the `.zip` from Google Calendar)
 - Icons for events, drawn for this app; flights and trips have one by themselves
 - Two looks (Classic and Glass), light and dark, German and English
@@ -42,3 +43,5 @@ Place suggestions come from the public [Photon](https://photon.komoot.io) server
 The small map of a place is drawn by the app in its own colours. The data comes from [OpenFreeMap](https://openfreemap.org), which is free and needs no key, as long as the credit on the map stays. `VITE_MAP_URL` sets another source. Offline there is no map.
 
 The list of airports in `src/lib/airports.txt` comes from [OurAirports](https://ourairports.com/data/) (public domain), with time zones from [mwgg/Airports](https://github.com/mwgg/Airports) (MIT). `node scripts/airports.mjs` makes it anew. Flights are looked up at [AeroDataBox](https://aerodatabox.com) by the function `cal-flight`, which keeps the key.
+
+The link to the Sauger app goes one way. The calendar app reads that app's public settings file and its fixed plans, at most every two weeks by itself and whenever someone taps Refresh. The Sauger app has no sign-in, so it holds no key or address of this calendar, and what it returns is treated as plain text. The address and the name are entered under Settings and stored with the account, not in this repository.

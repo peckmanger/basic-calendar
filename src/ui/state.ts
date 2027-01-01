@@ -13,7 +13,7 @@ export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
 export interface Draft { start: number; end: number; allDay: boolean }
 export type Panel =
   | { k: 'details'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
-  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'import'; sources: Source[] } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
+  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'sauger' } | { k: 'import'; sources: Source[] } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
