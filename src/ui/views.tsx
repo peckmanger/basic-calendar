@@ -50,10 +50,37 @@ const rowOf = (d: number) => Math.max(0, Math.min(WEEKS - 6, Math.round((monday(
 /** The date to keep while scrolling: today if it is in view, otherwise the first day. */
 export const inside = (from: number, to: number) => { const td = today(); return td >= from && td < to ? td : from; };
 
+const pen = document.createElement('canvas').getContext('2d');
+/** Whether a title needs more than one line in a day of the month view on a computer. */
+function tooLong(o: Occ | null, text: string, w: number) {
+  if (!pen) return false;
+  const timed = !!o && !long(o);
+  pen.font = `500 12px ${getComputedStyle(document.body).fontFamily}`;
+  return pen.measureText(text).width + (timed ? pen.measureText(fTime(o.start)).width + 22 : o && iconOf(o.ev) ? 15 : 0) > w - 17;
+}
+/**
+ * Gives long titles a second line where a day has lines left. Returns the first line of each bar and how many it takes.
+ * Bars over several days keep their line, so nothing above one of them grows.
+ */
+function roomFor(b: Bar[], days: number, max: number, w: number) {
+  const out = new Map<Bar, { lane: number; lines: number }>();
+  for (let i = 0; i < days; i++) {
+    const day = b.filter((x) => x.a <= i && x.b >= i).sort((x, y) => x.lane - y.lane), fixed = (x: Bar) => x.a !== x.b || x.cutL || x.cutR;
+    let free = max - 1 - Math.max(-1, ...day.map((x) => x.lane)), down = 0;
+    day.forEach((x, n) => {
+      if (fixed(x)) return;
+      const two = free > 0 && !day.slice(n + 1).some(fixed) && tooLong(x.occ, x.occ ? x.occ.ev.title || t('untitled') : x.hol!, w);
+      out.set(x, { lane: x.lane + down, lines: two ? 2 : 1 });
+      if (two) { free--; down++; }
+    });
+  }
+  return out;
+}
+
 /** One row of the month view. */
-function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: number; top: number; h: number; first: number; wide: boolean; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
+function Week({ r, top, h, w, first, wide, base, occs, ghost, setGhost }: { r: number; top: number; h: number; /** Width of the whole row. */ w: number; first: number; wide: boolean; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
   const lane = wide ? 21 : 18, head = wide ? 32 : 29, max = Math.max(1, Math.floor((h - head - 2) / lane)), td = today();
-  const days = Array.from({ length: 7 }, (_, i) => W0 + (r * 7 + i) * DAY), b = bars(days, occs);
+  const days = Array.from({ length: 7 }, (_, i) => W0 + (r * 7 + i) * DAY), b = bars(days, occs), room = wide && w ? roomFor(b, 7, max, w / 7 - 4) : null;
   const count = days.map((_, i) => b.filter((x) => x.a <= i && x.b >= i).length);
   const limit = days.map((_, i) => (count[i] > max || b.some((x) => x.a <= i && x.b >= i && x.lane >= max) ? max - 1 : max));
   return (
@@ -68,13 +95,14 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
         );
       })}
       {b.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= limit[i]) return false; return true; }).map((x) => {
-        const o = x.occ, st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + x.lane * lane), height: px(lane - 2) };
-        if (!o) return <div key={'h' + x.a} class={'chip ' + holColor()} style={st} title={x.hol}>{x.hol}</div>;
+        const o = x.occ, { lane: at, lines } = room?.get(x) ?? { lane: x.lane, lines: 1 }, two = lines > 1 ? ' two' : '', st = { left: `calc(${(x.a / 7) * 100}% + 2px)`, width: `calc(${((x.b - x.a + 1) / 7) * 100}% - 4px)`, top: px(head + at * lane), height: px(lines * lane - 2) };
+        if (!o) return <div key={'h' + x.a} class={'chip ' + holColor() + two} style={st} title={x.hol}>{two ? <span>{x.hol}</span> : x.hol}</div>;
         const timed = wide && !long(o);
+        const text = <>{timed ? <>{iconOf(o.ev) ? <Ic o={o} s={14} /> : <i class="dot" />}{two && '\u2060'}<span class="tm">{fTime(o.start)}</span>{two && '\u200b'}</> : <Ic o={o} />}{o.ev.title || t('untitled')}</>;
         return (
-          <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
+          <button type="button" key={o.key + x.a} class={`chip ${colorOf(o)}${timed ? ' timed' : ''}${two}${x.cutL ? ' cl' : ''}${x.cutR ? ' cr' : ''}${ghost?.key === o.key ? ' drag' : ''}`} style={st} aria-label={label(o)} onClick={open(o)}
             onPointerDown={(e) => can(o) && startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) })}>
-            {timed ? <>{iconOf(o.ev) ? <Ic o={o} s={14} /> : <i class="dot" />}<span class="tm">{fTime(o.start)}</span></> : <Ic o={o} />}{o.ev.title || t('untitled')}
+            {two ? <span>{text}</span> : text}
           </button>
         );
       })}
@@ -82,18 +110,18 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
   );
 }
 export const DayNames = ({ wide }: { wide: boolean }) => <div class="wds" aria-hidden="true">{Array.from({ length: 7 }, (_, i) => <span key={i}>{wide ? fWd(W0 + i * DAY) : f(W0 + i * DAY, { weekday: 'narrow' })}</span>)}</div>;
-/** Height inside the padding, kept up to date. */
-function useHeight(ref: RefObject<HTMLElement | null>) {
-  const [h, setH] = useState(0);
-  useLayoutEffect(() => { const el = ref.current!, m = () => setH(el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom)), r = new ResizeObserver(m); r.observe(el); m(); return () => r.disconnect(); }, []);
-  return h;
+/** Height inside the padding and width, kept up to date. */
+function useSize(ref: RefObject<HTMLElement | null>) {
+  const [h, setH] = useState(0), [w, setW] = useState(0);
+  useLayoutEffect(() => { const el = ref.current!, m = () => { setH(el.clientHeight - parseFloat(getComputedStyle(el).paddingBottom)); setW(el.clientWidth); }, r = new ResizeObserver(m); r.observe(el); m(); return () => r.disconnect(); }, []);
+  return [h, w];
 }
 
 export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store.settings.monthScroll === 'x' ? <MonthPages key="x" date={date} wide={wide} /> : !wide && store.settings.look === 'glass' ? <RoomyMonths key="g" date={date} /> : <MonthList key="y" date={date} wide={wide} />);
 
 /** Up and down: the weeks run on without a break. */
 function MonthList({ date, wide }: { date: number; wide: boolean }) {
-  const first = month1(date), ref = useRef<HTMLDivElement>(null), h = Math.floor(useHeight(ref) / 6), [ghost, setGhost] = useState<Ghost | null>(null);
+  const first = month1(date), ref = useRef<HTMLDivElement>(null), [full, w] = useSize(ref), h = Math.floor(full / 6), [ghost, setGhost] = useState<Ghost | null>(null);
   const [at] = useEndless({ ref, axis: 'y', size: h, first: rowOf(first), jump: ui.jump, near: 7, onUser: (pos) => {
     // The month that fills most of the screen gives the title.
     const m = month1(W0 + (Math.round(pos) + 2) * 7 * DAY + 3 * DAY);
@@ -106,7 +134,7 @@ function MonthList({ date, wide }: { date: number; wide: boolean }) {
     <div class="month">
       <DayNames wide={wide} />
       <div class="weeks" ref={ref}><div class="tall" style={{ height: px(WEEKS * h) }}>
-        {h > 0 && Array.from({ length: r1 - r0 }, (_, x) => r0 + x).map((r) => <Week key={r} r={r} top={r * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}
+        {h > 0 && Array.from({ length: r1 - r0 }, (_, x) => r0 + x).map((r) => <Week key={r} r={r} top={r * h} h={h} w={w} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}
       </div></div>
     </div>
   );
@@ -118,9 +146,9 @@ function MonthPages({ date, wide }: { date: number; wide: boolean }) {
   return <div class="month"><DayNames wide={wide} /><Pager k={monthNo(date)} count={1800} base={0} wheel="any" onPage={(p) => { const m = Date.UTC(1950, p, 1); set({ date: inside(m, month1(m, 1)) }); }} now={() => monthNo(ui.date)} page={(i) => <MonthPage first={Date.UTC(1950, i, 1)} wide={wide} />} /></div>;
 }
 function MonthPage({ first, wide }: { first: number; wide: boolean }) {
-  const ref = useRef<HTMLDivElement>(null), rows = Math.ceil((wd(first) + (month1(first, 1) - first) / DAY) / 7), h = useHeight(ref) / rows, [ghost, setGhost] = useState<Ghost | null>(null);
+  const ref = useRef<HTMLDivElement>(null), rows = Math.ceil((wd(first) + (month1(first, 1) - first) / DAY) / 7), [full, w] = useSize(ref), h = full / rows, [ghost, setGhost] = useState<Ghost | null>(null);
   const r0 = Math.round((monday(first) - W0) / (7 * DAY)), base = store.occurrences(monday(first), monday(first) + rows * 7 * DAY), occs = sortDay(withGhost(base, ghost));
-  return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => !wide && store.settings.look === 'glass' ? <RoomyWeek key={i} from={monday(first) + i * 7 * DAY} month={first} top={i * h} h={h} base={base} occs={occs} ghost={ghost} setGhost={setGhost} /> : <Week key={i} r={r0 + i} top={i * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
+  return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => !wide && store.settings.look === 'glass' ? <RoomyWeek key={i} from={monday(first) + i * 7 * DAY} month={first} top={i * h} h={h} base={base} occs={occs} ghost={ghost} setGhost={setGhost} /> : <Week key={i} r={r0 + i} top={i * h} h={h} w={w} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
 }
 
 /**
