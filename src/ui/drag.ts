@@ -3,18 +3,24 @@ import { DAY, dayOf, MIN } from '../lib/util.ts';
 
 export interface Ghost { key: string; start: number; end: number }
 interface Opts {
-  occ: Occ; el: HTMLElement; e: PointerEvent; mode: 'move' | 'resize'; scroller: HTMLElement | null;
+  occ: Occ; el: HTMLElement; e: PointerEvent; /** `start` and `resize` move one end. */ mode: 'move' | 'start' | 'resize'; scroller: HTMLElement | null;
   /** Minutes per pixel; 0 when only the day can change. */
   perPx: number;
   onGhost: (g: Ghost | null) => void; onDrop: (g: Ghost) => void;
+  /** Starts at once also by touch, for the handles. */
+  now?: boolean;
+  /** A finger has held the event long enough. */
+  onHold?: () => void;
 }
-let lastDrag = 0;
+let lastDrag = 0, stop: (() => void) | null = null;
+/** A second finger ends a drag. */
+export const stopDrag = () => stop?.();
 export let dragging = false;
 /** The click that follows a drag must not open the event. */
 export const justDragged = () => Date.now() - lastDrag < 200;
 
 /** Mouse drags start at once; touch needs a short hold, so that scrolling keeps working. */
-export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop }: Opts) {
+export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop, now, onHold }: Opts) {
   if (e.button !== 0 || dragging) return;
   const touch = e.pointerType === 'touch', x0 = e.clientX, y0 = e.clientY, top0 = scroller?.scrollTop ?? 0;
   const dayAt = (x: number, y: number) => {
@@ -26,7 +32,8 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop }
 
   const update = () => {
     const dMin = perPx ? Math.round(((y - y0 + ((scroller?.scrollTop ?? 0) - top0)) * perPx) / 15) * 15 : 0;
-    if (mode === 'resize') ghost = { key: occ.key, start: occ.start, end: Math.max(occ.start + 15 * MIN, Math.min(occ.end + dMin * MIN, dayOf(occ.start) + DAY)) };
+    if (mode === 'start') ghost = { key: occ.key, start: Math.max(dayOf(occ.start), Math.min(occ.start + dMin * MIN, occ.end - 15 * MIN)), end: occ.end };
+    else if (mode === 'resize') ghost = { key: occ.key, start: occ.start, end: Math.max(occ.start + 15 * MIN, Math.min(occ.end + dMin * MIN, dayOf(occ.start) + DAY)) };
     else {
       const shift = (dayAt(x, y) ?? (ghost ? dayOf(ghost.start) - dayOf(occ.start) + grab : grab)) - grab;
       let s = occ.start + dMin * MIN;
@@ -42,7 +49,7 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop }
     if (v) { scroller.scrollTop += v; update(); }
     raf = requestAnimationFrame(loop);
   };
-  const begin = () => { live = dragging = true; if (touch) navigator.vibrate?.(12); try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } update(); raf = requestAnimationFrame(loop); };
+  const begin = () => { live = dragging = true; if (touch && !now) onHold?.(); if (touch) navigator.vibrate?.(12); try { el.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ } update(); raf = requestAnimationFrame(loop); };
   const move = (ev: PointerEvent) => {
     if (ev.pointerId !== e.pointerId) return;
     x = ev.clientX; y = ev.clientY;
@@ -52,7 +59,7 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop }
   const stopScroll = (ev: TouchEvent) => { if (live) ev.preventDefault(); };
   const esc = (ev: KeyboardEvent) => { if (ev.key === 'Escape') end(); };
   const end = () => {
-    clearTimeout(hold); cancelAnimationFrame(raf);
+    clearTimeout(hold); cancelAnimationFrame(raf); stop = null;
     removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', end);
     removeEventListener('keydown', esc); document.removeEventListener('touchmove', stopScroll);
     if (live) lastDrag = Date.now();
@@ -68,5 +75,6 @@ export function startDrag({ occ, el, e, mode, scroller, perPx, onGhost, onDrop }
   addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', end);
   addEventListener('keydown', esc);
   document.addEventListener('touchmove', stopScroll, { passive: false });
-  if (touch) hold = window.setTimeout(begin, 320);
+  stop = end;
+  if (touch && now) begin(); else if (touch) hold = window.setTimeout(begin, 320);
 }

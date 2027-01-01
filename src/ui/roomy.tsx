@@ -7,6 +7,7 @@ import type { Occ } from '../lib/types.ts';
 import { DAY, monday, month1, today, wd } from '../lib/util.ts';
 import { EvIcon } from './bits.tsx';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
+import { openDay } from './motion.ts';
 import { useEndless } from './scroll.ts';
 import { colorOf, holColor, holidayOn, holText, moveOcc, set, tapSlot, ui } from './state.ts';
 import { bars, can, DayNames, inside, label, long, open, px, sortDay, withGhost } from './views.tsx';
@@ -25,12 +26,11 @@ export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: 
   const shown = spans.filter((x) => { for (let i = x.a; i <= x.b; i++) if (x.lane >= cols[i].limit) return false; return true; });
   const at = (i: number, n = 1) => ({ left: `calc(${((off + i) / 7) * 100}% + 2px)`, width: `calc(${(n / 7) * 100}% - 4px)` });
   const grab = (o: Occ) => (e: PointerEvent) => { if (can(o)) startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget as HTMLElement, e, mode: 'move', scroller: null, perPx: 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) }); };
-  const day = (d: number) => set({ date: d, view: 'day' });
   return (
     <div class="wk roomy" style={{ top: px(top), height: px(h) }}>
       {days.map((d, i) => (
-        <div key={d} data-day={d} style={{ gridColumn: off + i + 1 }} class={'cell' + (off + i > 4 ? ' we' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={() => { if (justDragged()) return; if (ui.clip) tapSlot({ start: d, end: d + DAY, allDay: true }); else day(d); }}>
-          <button type="button" class="dn" aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); day(d); }}>{new Date(d).getUTCDate()}</button>
+        <div key={d} data-day={d} style={{ gridColumn: off + i + 1 }} class={'cell' + (off + i > 4 ? ' we' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
+          <button type="button" class="dn" aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}>{new Date(d).getUTCDate()}</button>
         </div>
       ))}
       {shown.map((x) => {
@@ -49,7 +49,7 @@ export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: 
             y += large ? BOX + 1 : LINE;
             return <button type="button" key={o.key} class={`chip ${large ? 'tbox ' : ''}${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}`} style={{ ...at(i), top: px(top), height: px(large ? BOX - 2 : LINE - 2) }} aria-label={label(o)} onClick={open(o)} onPointerDown={grab(o)}><span>{ic && !large && <EvIcon n={ic} s={11} />}{o.ev.title || t('untitled')}</span>{large && <small>{ic && <EvIcon n={ic} s={12} />}{fTime(o.start)}</small>}</button>;
           }),
-          hidden > 0 && <button type="button" key={'m' + d} class="more" style={{ ...at(i), top: px(y) }} aria-label={t('moreAria', hidden)} onClick={() => day(d)}>{t('more', hidden)}</button>,
+          hidden > 0 && <button type="button" key={'m' + d} class="more" style={{ ...at(i), top: px(y) }} aria-label={t('moreAria', hidden)} onClick={(e) => openDay(d, e.currentTarget)}>{t('more', hidden)}</button>,
         ];
       })}
     </div>

@@ -92,7 +92,7 @@ export function FlightDialog({ occ, back }: { occ: Occ | null; back?: { from: Po
   };
   const term = (v: string, on: (v: string) => void, lab: string) => <input class="inp term" aria-label={`Terminal, ${lab}`} placeholder="Terminal" maxLength={20} autocomplete="off" value={v} onInput={(e) => on(e.currentTarget.value)} />;
   return (
-    <Dialog title={occ ? t('flEdit') : back ? t('flBack') : t('flAdd')} size="full" onClose={pop} head={<button type="submit" form="fl" class="prim">{t('save')}</button>}>
+    <Dialog title={occ ? t('flEdit') : back ? t('flBack') : t('flAdd')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && !s.no && !s.from && !s.to) pop(); else save(false); }, hint: t('pullSave') }} head={<button type="submit" form="fl" class="prim">{t('save')}</button>}>
       <form id="fl" onSubmit={(e) => { e.preventDefault(); save(false); }}>
         <div class="line dates"><span>{t('flNo')}</span><input class="inp" aria-label={t('flNo')} placeholder="LH 1234" value={s.no} maxLength={12} autofocus={!occ} autocomplete="off" autocapitalize="characters" spellcheck={false} onInput={(e) => up({ no: e.currentTarget.value })} onKeyDown={(e) => { if (e.key === 'Enter' && CLOUD && can) { e.preventDefault(); void search(); } }} /><DateField label={t('flDay')} value={s.day} onPick={(day) => up({ day })} /></div>
         <div class="line dates"><span>{t('flFrom')}</span><PortField label={t('flFrom')} value={s.from} onPick={(from) => up({ from, t1: '' })} /></div>

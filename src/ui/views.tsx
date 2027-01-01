@@ -4,13 +4,14 @@ import { f, fTime, fWd, t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, HOUR, MIN, monday, month1, now, today, wd, weekNo } from '../lib/util.ts';
+import { hours, openDay, still } from './motion.ts';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
 import { readCall } from '../lib/video.ts';
 import { EvIcon } from './bits.tsx';
 import { iconOf } from '../lib/icons.ts';
 import { RoomyMonths, RoomyWeek } from './roomy.tsx';
 import { useEndless } from './scroll.ts';
-import { colorOf, holColor, holidayOn, holText, moveOcc, push, set, tapSlot, ui } from './state.ts';
+import { colorOf, duplicate, holColor, holidayOn, holText, moveOcc, push, removeOcc, set, tapSlot, ui } from './state.ts';
 
 export const px = (n: number) => n + 'px';
 export const open = (occ: Occ) => () => { if (!justDragged()) push({ k: 'details', occ }); };
@@ -60,9 +61,9 @@ function Week({ r, top, h, first, wide, base, occs, ghost, setGhost }: { r: numb
       {days.map((d, i) => {
         const out = month1(d) !== first, one = new Date(d).getUTCDate() === 1, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
         return (
-          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={() => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else set({ date: d, view: 'day' }); }}>
-            <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); set({ date: d, view: 'day' }); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
-            {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); set({ date: d, view: 'day' }); }}>{t('more', hidden)}</button>}
+          <div key={d} data-day={d} class={'cell' + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
+            <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
+            {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); openDay(d, e.currentTarget); }}>{t('more', hidden)}</button>}
           </div>
         );
       })}
@@ -144,6 +145,34 @@ function Pager({ k, count, base, wheel, now, onPage, page }: { k: number; count:
   return <div class="pages" ref={ref}><div class="broad" style={{ width: px(count * w) }}>{w > 0 && [at - 1, at, at + 1, at + 2].filter((i) => i >= 0 && i < count).map((i) => <div key={`${base}.${i}`} class="pg" inert={i !== k} style={{ left: px(i * w), width: px(w) }}>{page(i, i === k)}</div>)}</div></div>;
 }
 
+/** The two points for changing when a held event starts and ends. */
+function Handles({ o, d, HH, boxes, drag }: { o: Occ; d: number; HH: number; boxes: Box[]; drag: (o: Occ, mode: 'start' | 'resize', inGrid: boolean, now: boolean) => (e: PointerEvent) => void }) {
+  const b = boxes.find((x) => x.o.key === o.key);
+  if (!b || !can(o)) return null;
+  const l = (b.col / b.of) * 100, r = l + 100 / b.of;
+  return <>
+    <i class={'hdl ' + colorOf(o)} style={{ top: px((b.s / 60) * HH), left: `calc(${r}% - 24px)` }} onPointerDown={drag(o, 'start', true, true)} />
+    {o.end <= d + DAY && <i class={'hdl ' + colorOf(o)} style={{ top: px((b.e / 60) * HH), left: `calc(${l}% + 22px)` }} onPointerDown={drag(o, 'resize', true, true)} />}
+  </>;
+}
+
+/** The week above the day on phones. Swiping it goes a week on or back. */
+export function Strip({ date }: { date: number }) {
+  const ref = useRef<HTMLDivElement>(null), from = monday(date), was = useRef(from), td = today(), x = useRef<[number, number] | null>(null);
+  useLayoutEffect(() => {
+    const way = Math.sign(from - was.current);
+    was.current = from;
+    if (way && !still()) ref.current!.animate([{ transform: `translateX(${way * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }, [from]);
+  const go = (d: number) => { resetHours(); set({ date: d, jump: ui.jump + 1 }); };
+  return (
+    <div class="strip" onTouchStart={(e) => { x.current = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }}
+      onTouchEnd={(e) => { const s = x.current, n = e.changedTouches[0]; x.current = null; if (!s) return; const dx = n.clientX - s[0]; if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(n.clientY - s[1]) * 1.5) return; e.preventDefault(); go(date - Math.sign(dx) * 7 * DAY); }}>
+      <div class="sdays" ref={ref}>{Array.from({ length: 7 }, (_, i) => from + i * DAY).map((d, i) => <button type="button" key={d} class={'sd' + (i > 4 ? ' we' : '') + (d === td ? ' now' : '') + (d === date ? ' sel' : '') + (holidayOn(d) ? holText() : '')} aria-pressed={d === date} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={() => go(d)}><small>{f(d, { weekday: 'narrow' })}</small><b>{new Date(d).getUTCDate()}</b></button>)}</div>
+    </div>
+  );
+}
+
 interface Box { o: Occ; s: number; e: number; col: number; of: number }
 function layout(list: Occ[], day: number): Box[] {
   const l = list.map((o) => ({ o, s: Math.max(0, (o.start - day) / MIN), e: Math.min(1440, Math.max((o.end - day) / MIN, (o.start - day) / MIN + 20)), col: 0, of: 1 })).sort((a, b) => a.s - b.s || b.e - a.e);
@@ -161,34 +190,54 @@ function layout(list: Occ[], day: number): Box[] {
 
 const MID = 700;
 export function Pages({ date, n, wide }: { date: number; n: number; wide: boolean }) {
+  useState(() => { if (!hours.keep) moved = false; hours.keep = false; });
   const lead = (d: number) => (n === 7 ? monday(d) : dayOf(d)), anchor = useRef(lead(date)), no = (d: number) => MID + (lead(d) - anchor.current) / DAY / n;
   // A date between two pages starts a new count from there.
   if (!Number.isInteger(no(date)) || Math.abs(no(date) - MID) > MID - 2) anchor.current = lead(date);
   return <Pager k={no(date)} count={2 * MID} base={anchor.current} wheel="head" now={() => no(ui.date)} onPage={(p) => set({ date: ui.date + (p - no(ui.date)) * n * DAY })} page={(i, active) => <Grid date={anchor.current + (i - MID) * n * DAY} n={n} wide={wide} active={active} />} />;
 }
 
-let keepScroll: number | null = null;
-const bodies = new Set<HTMLElement>();
+// A day opens at six, or at the top if something is earlier. Once the hours have been scrolled by hand, they stay.
+let keepScroll = 0, moved = false;
+const bodies = new Map<HTMLElement, () => void>();
+/** A newly chosen day starts at its own first hour again. */
+export function resetHours() { moved = false; for (const f of bodies.values()) f(); }
 function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolean; active: boolean }) {
   const start = date, days = Array.from({ length: n }, (_, i) => start + i * DAY), HH = wide ? 54 : 58, lead = useRef(active);
   lead.current = active;
-  const ref = useRef<HTMLDivElement>(null), [ghost, setGhost] = useState<Ghost | null>(null), tick = useNow(), td = dayOf(tick);
+  const ref = useRef<HTMLDivElement>(null), [ghost, setGhost] = useState<Ghost | null>(null), tick = useNow(), td = dayOf(tick), [sel, setSel] = useState('');
   const base = store.occurrences(start, start + n * DAY), occs = withGhost(base, ghost);
   const top = bars(days, sortDay(occs.filter(long))), rows = Math.max(0, ...top.map((x) => x.lane + 1));
+  const early = base.some((o) => !long(o) && days.some((d) => o.end > d && o.start < d + 6 * HOUR)), first = useRef(0), from = useRef(0);
+  first.current = early ? 0 : 6 * HH - 10;
+  useLayoutEffect(() => { if (!moved) { const el = ref.current!; el.scrollTop = first.current; from.current = el.scrollTop; } }, [early]);
+  useEffect(() => { if (!active) setSel(''); }, [active]);
   useLayoutEffect(() => {
     const el = ref.current!;
-    keepScroll ??= Math.max(0, (dayOf(ui.date) === today() ? Math.min(((now() - today()) / HOUR) - 2, 16) : 7.6) * HH);
-    el.scrollTop = keepScroll;
+    if (moved) el.scrollTop = keepScroll;
     // All pages show the same hours; the one in front leads.
-    const s = () => { if (!lead.current) return; keepScroll = el.scrollTop; for (const b of bodies) if (b !== el) b.scrollTop = keepScroll; };
-    bodies.add(el);
+    const s = () => {
+      if (!lead.current || (!moved && Math.abs(el.scrollTop - from.current) < 2)) return;
+      moved = true; keepScroll = el.scrollTop;
+      for (const b of bodies.keys()) if (b !== el) b.scrollTop = keepScroll;
+    };
+    bodies.set(el, () => { if (!lead.current) { el.scrollTop = first.current; from.current = el.scrollTop; } });
     el.addEventListener('scroll', s, { passive: true });
     return () => { bodies.delete(el); el.removeEventListener('scroll', s); };
   }, []);
-  const drag = (o: Occ, mode: 'move' | 'resize', inGrid: boolean) => (e: PointerEvent) => {
+  const drag = (o: Occ, mode: 'move' | 'start' | 'resize', inGrid: boolean, now = false) => (e: PointerEvent) => {
     if (!can(o)) return;
-    if (mode === 'resize') e.stopPropagation();
-    startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget as HTMLElement, e, mode, scroller: ref.current, perPx: inGrid ? 60 / HH : 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g) });
+    if (mode !== 'move') e.stopPropagation();
+    startDrag({ occ: base.find((z) => z.key === o.key) ?? o, el: e.currentTarget as HTMLElement, e, mode, scroller: ref.current, perPx: inGrid ? 60 / HH : 0, onGhost: setGhost, onDrop: (g) => moveOcc(o, g), now, onHold: () => { if (inGrid) setSel(o.key); } });
+  };
+  // The event held by a finger: handles at both ends and a small menu above it.
+  const held = sel ? occs.find((o) => o.key === sel && !long(o)) : undefined, hd = held && days.find((d) => held.start >= d && held.start < d + DAY);
+  const menu = () => {
+    const el = ref.current;
+    if (!held || hd === undefined || !el || ghost) return null;
+    const a = ((held.start - hd) / HOUR) * HH, b = Math.min(24 * HH, ((held.end - hd) / HOUR) * HH), y = a - 62 >= el.scrollTop ? a - 62 : b + 70 <= el.scrollTop + el.clientHeight - (wide ? 0 : 90) ? b + 14 : el.scrollTop + 10;
+    const act = (fn: () => void) => () => { setSel(''); fn(); };
+    return <div class="hmenu" style={{ top: px(y) }}><div role="toolbar" aria-label={held.ev.title || t('untitled')}><button type="button" onClick={act(() => set({ clip: held, snack: null }))}>{t('copy')}</button><button type="button" onClick={act(() => duplicate(held))}>{t('dup')}</button><button type="button" class="danger" onClick={act(() => removeOcc(held))}>{t('del')}</button></div></div>;
   };
   return (
     <div class={'grid n' + n} role="group" aria-label={n === 1 ? f(start, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : undefined}>
@@ -209,20 +258,32 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
         </div>
       </div>
       <div class="gscroll" ref={ref}>
-        <div class="gbody" style={{ height: px(24 * HH) }}>
+        <div class="gbody" style={{ height: px(24 * HH) }} onClickCapture={(e) => {
+          // While an event is held, a tap anywhere else only lets go of it.
+          const n = e.target as HTMLElement;
+          if (!sel || n.closest('.hmenu')) return;
+          if (justDragged()) { e.stopPropagation(); return; }
+          if (!n.closest('.ev.held')) e.stopPropagation();
+          setSel('');
+        }}>
+          {menu()}
           <div class="gut">{Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: px((i + 1) * HH) }}>{String(i + 1).padStart(2, '0')}:00</span>)}</div>
           {days.map((d) => (
             <div key={d} class={'col' + (d === td ? ' now' : '')} data-day={d} style={{ backgroundSize: `100% ${HH}px` }}
               onClick={(e) => { if (justDragged()) return; const y = e.clientY - e.currentTarget.getBoundingClientRect().top, s = d + Math.max(0, Math.min(23 * 60, Math.floor((y / HH) * 2) * 30)) * MIN; tapSlot({ start: s, end: s + HOUR, allDay: false }); }}>
+              {held && d === hd && <Handles o={held} d={d} HH={HH} boxes={layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d)} drag={drag} />}
               {layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d).map(({ o, s, e, col, of }) => {
-                const h = ((e - s) / 60) * HH - 2;
+                const h = ((e - s) / 60) * HH - 2, when = ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start);
+                // In the day view an hour has no room for three lines: the place follows the time.
+                const call = o.ev.video_url ? readCall(o.ev.video_url)?.service || t('video') : '', one = n === 1 && h < 62, place = !!o.ev.location && !one && h > 54, video = !!call && !one && h > (o.ev.location ? 72 : 54);
+                const shows = h > 34 || of === 1, lh = n === 1 ? 19 : 16, rest = (n === 1 ? 17 : 15) * (+shows + +place + +video), lines = Math.max(1, Math.floor((h - 8 - rest) / lh));
                 return (
-                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${h < 34 ? ' tiny' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
+                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${sel === o.key ? ' held' : ''}${h < 34 ? ' tiny' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
                     onClick={(ev) => { ev.stopPropagation(); open(o)(); }} onPointerDown={drag(o, 'move', true)} onContextMenu={(ev) => ev.preventDefault()}>
-                    <b><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b>
-                    {(h > 34 || of === 1) && <span>{ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start)}</span>}
-                    {h > 54 && o.ev.location && <span class="lo">{o.ev.location}</span>}
-                    {h > (o.ev.location ? 72 : 54) && o.ev.video_url && <span class="lo">{readCall(o.ev.video_url)?.service || t('video')}</span>}
+                    <b style={{ WebkitLineClamp: lines }}><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b>
+                    {shows && <span class="lo">{when}{one && h > 34 && (o.ev.location || call) ? ` · ${o.ev.location || call}` : ''}</span>}
+                    {place && <span class="lo">{o.ev.location}</span>}
+                    {video && <span class="lo">{call}</span>}
                     {can(o) && o.end <= d + DAY && h > 20 && <i class="rs" onPointerDown={drag(o, 'resize', true)} />}
                   </button>
                 );

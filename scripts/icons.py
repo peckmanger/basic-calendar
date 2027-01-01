@@ -167,6 +167,24 @@ ICONS = {
 }
 
 
+# The signs of the app itself, used by the Glass look.
+UI = {
+    'copy': [F(R(8, 8, 14, 14, 3.600)), F(R(2, 2, 14, 14, 3.600)), CL('M6.500 17H10A7 7 0 0 0 17 10V6.500', 1.500)],
+    'trash': [L('M4 6H20', 2.300), F('M8.300 5.500V4.300A2.300 2.300 0 0 1 10.600 2H13.400A2.300 2.300 0 0 1 15.700 4.300V5.500H13.700V4H10.300V5.500Z'), F('M5.200 8.300H18.800L18 19.400A2.800 2.800 0 0 1 15.200 22H8.800A2.800 2.800 0 0 1 6 19.400Z'), CL('M10 12L10.200 18M14 12L13.800 18', 1.600)],
+    'edit': [SOFT('M4.200 16.300L14.300 6.200L17.800 9.700L7.700 19.800L3.500 20.500Z', 1.600), SOFT('M16.400 4.100L17.500 3A1.700 1.700 0 0 1 19.900 3L21 4.100A1.700 1.700 0 0 1 21 6.500L19.900 7.600Z', 1)],
+    'bell': [F('M12 1.800A1.500 1.500 0 0 1 13.500 3.300A6.500 6.500 0 0 1 18.500 9.600V14.500L20.700 17A1.100 1.100 0 0 1 19.900 18.800H4.100A1.100 1.100 0 0 1 3.300 17L5.500 14.500V9.600A6.500 6.500 0 0 1 10.500 3.300A1.500 1.500 0 0 1 12 1.800Z'), F('M9 20.300H15A3 2.700 0 0 1 9 20.300Z')],
+    'cal': [F(R(2.500, 4, 19, 18, 4.800)), L('M7.800 2.700V5.500M16.200 2.700V5.500', 2.300), CF(R(4.800, 9.300, 14.400, 10.400, 2.400)), *[F(C(x, y, 1.150)) for x, y in ((12, 12.800), (15.700, 12.800), (8.300, 16.300), (12, 16.300))]],
+    'pin': [F('M12 22.500C8.500 19 4 14.700 4 9.700A8 8 0 0 1 20 9.700C20 14.700 15.500 19 12 22.500Z'), CF(C(12, 9.700, 3))],
+    'notes': [F(R(3.500, 2, 17, 20, 4)), CL('M7.700 7.800H16.300M7.700 12H16.300M7.700 16.200H12.500', 1.700)],
+    'clip': [L('M19.500 11L11.500 19A4.700 4.700 0 0 1 4.800 12.300L13 4.100A3.200 3.200 0 0 1 17.500 8.600L9.700 16.400A1.500 1.500 0 0 1 7.500 14.200L14.300 7.400', 2.200)],
+    'video': [F(R(1.500, 5, 14.300, 14, 4)), SOFT('M18 11L21.500 8.300V15.700L18 13Z', 1.800)],
+    'link': [L('M10 14.300A4.300 4.300 0 0 0 16.100 14.300L19.200 11.200A4.300 4.300 0 0 0 13.100 5.100L11.800 6.400M14 9.700A4.300 4.300 0 0 0 7.900 9.700L4.800 12.800A4.300 4.300 0 0 0 10.900 18.900L12.200 17.600', 2.500)],
+    'repeat': [L('M4 11V10A4 4 0 0 1 8 6H18M15.300 2.700L18.700 6L15.300 9.300M20 13V14A4 4 0 0 1 16 18H6M8.700 21.300L5.300 18L8.700 14.700', 2.500)],
+    'people': ICONS['people'],
+    'clock': ICONS['clock'],
+}
+
+
 def num(v):
     s = f'{v:.2f}'.rstrip('0').rstrip('.')
     return '0' if s in ('-0', '') else s
@@ -183,7 +201,7 @@ def draw(steps):
 
 
 if __name__ == '__main__':
-    rows = ''.join(f"  {k}: '{draw(v)}',\n" for k, v in ICONS.items())
+    rows, ui = (''.join(f"  {k}: '{draw(v)}',\n" for k, v in d.items()) for d in (ICONS, UI))
     target = pathlib.Path(__file__).parent.parent / 'src/lib/iconshapes.ts'
-    target.write_text('// Made by scripts/icons.py. Change the drawings there, not here.\nexport const SHAPES: Record<string, string> = {\n' + rows + '};\n')
+    target.write_text('// Made by scripts/icons.py. Change the drawings there, not here.\nexport const SHAPES: Record<string, string> = {\n' + rows + '};\n/** The signs of the app itself in the Glass look. */\nexport const UI: Record<string, string> = {\n' + ui + '};\n')
     print(len(ICONS), 'icons,', target.stat().st_size, 'bytes')

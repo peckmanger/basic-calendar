@@ -64,6 +64,11 @@ export function paste(day: number) {
   const c = ui.clip.ev.calendar_id, cal = store.canEdit(c) ? c : store.newCal;
   if (cal) void run(pasteEvent(store, ui.clip, day, cal), t('pasted', fDay(day)));
 }
+/** A second event just like this one, at the same time. */
+export function duplicate(occ: Occ) {
+  const c = occ.ev.calendar_id, cal = store.canEdit(c) ? c : store.newCal;
+  if (cal) void run(pasteEvent(store, occ, occ.start, cal), t('duplicated'));
+}
 /** Tapping an empty spot: paste there if something was copied, otherwise start a new event. */
 export function tapSlot(d: Draft) { if (ui.clip) paste(d.start); else push({ k: 'editor', occ: null, draft: d }); }
 
