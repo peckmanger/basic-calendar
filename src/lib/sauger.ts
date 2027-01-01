@@ -5,12 +5,16 @@ import { t } from './i18n.ts';
 import { type Item, newEvent } from './series.ts';
 import { store } from './store.ts';
 import type { Calendar, Ev, SaugerLink } from './types.ts';
-import { DAY, fromYmd, hashId, toWall, today, ymd } from './util.ts';
+import { DAY, fromYmd, hashId, toMs, toWall, today, ymd } from './util.ts';
 
 const EVERY = 14 * DAY;
 /** Days ahead and back in which appointments are looked for. */
 const AHEAD = 800;
-export interface Duty { day: string; title: string }
+/** The Sauger app knows no start times, and the place is in Germany. */
+const TZ = 'Europe/Berlin';
+export interface Hours { start: string; end: string }
+export const HOURS: Hours = { start: '09:00', end: '10:00' };
+export interface Duty { day: string; title: string; /** Until when it can be done, as the Sauger app says it. */ note: string }
 /** Why nothing was taken over. `names` holds the people the Sauger app knows. */
 export class SaugerError extends Error { constructor(readonly why: 'address' | 'net' | 'name', readonly names: string[] = []) { super(why); } }
 
@@ -41,20 +45,23 @@ export function dutiesOf(months: unknown, name: string, from: string, hours: { w
       const off = list(s.cancelled), people = list(s.people).filter((p) => !off.includes(p)).map((p) => text(p, 40)).filter(Boolean);
       if (!people.includes(name)) continue;
       const with_ = people.filter((p) => p !== name).slice(0, 4).join(' & '), wd = new Date(fromYmd(s.day)).getUTCDay(), h = wd % 6 ? hours.weekday : hours.weekend;
-      out.set(s.day, { day: s.day, title: [t('sgTitle'), h, with_ && t('sgWith', with_)].filter(Boolean).join(' ') });
+      out.set(s.day, { day: s.day, title: [t('sgTitle'), with_ && t('sgWith', with_)].filter(Boolean).join(' '), note: h && t('sgWindow', h) });
     }
   }
   return [...out.values()];
 }
 const idOf = (cal: string, day: string) => hashId(`${cal}|sauger|${day}`);
-/** What has to change so that the calendar shows these appointments. Only touches events made here, from `from` on; notes, reminders, icon and attachments stay. */
-export function mirror(events: ReadonlyMap<string, Ev>, cal: string, duties: Duty[], from: string): Item[] {
+/** What has to change so that the calendar shows these appointments. Only touches events made here, from `from` on; notes, reminders, icon and attachments stay.
+ *  A time someone changed on the same day stays too, unless `retime` asks for the given hours everywhere. */
+export function mirror(events: ReadonlyMap<string, Ev>, cal: string, duties: Duty[], from: string, hours: Hours = HOURS, retime = false): Item[] {
   const out: Item[] = [], keep = new Set<string>();
   for (const d of duties) {
-    const id = idOf(cal, d.day), start = fromYmd(d.day), old = events.get(id), due = { title: d.title, all_day: true, start_local: toWall(start), end_local: toWall(start + DAY), deleted: false };
+    const id = idOf(cal, d.day), old = events.get(id), day = fromYmd(d.day), start = toMs(`${d.day}T${hours.start}:00`), end = toMs(`${d.day}T${hours.end}:00`);
+    const keepTime = old && !old.deleted && !old.all_day && !retime && Math.floor(toMs(old.start_local) / DAY) * DAY === day;
+    const due = { title: d.title, deleted: false, ...(keepTime ? {} : { all_day: false, tz: TZ, start_local: toWall(start), end_local: toWall(end) }), ...(old?.all_day && !old.notes ? { notes: d.note } : {}) };
     keep.add(id);
-    if (!old) out.push({ table: 'events', after: { ...newEvent({ calendar_id: cal, title: d.title, all_day: true, start, end: start + DAY }), id, icon: 'edelweiss' } });
-    else if (old.deleted || old.title !== due.title || !old.all_day || toWall(Date.parse(old.start_local + 'Z')) !== due.start_local || toWall(Date.parse(old.end_local + 'Z')) !== due.end_local) out.push({ table: 'events', after: { ...old, ...due } });
+    if (!old) out.push({ table: 'events', after: { ...newEvent({ calendar_id: cal, title: d.title, notes: d.note, start, end }), tz: TZ, id, icon: 'edelweiss' } });
+    else if (old.deleted || old.title !== due.title || !keepTime && (old.all_day || old.tz !== TZ || toMs(old.start_local) !== start || toMs(old.end_local) !== end)) out.push({ table: 'events', after: { ...old, ...due } });
   }
   for (let i = 0, d = fromYmd(from); i <= AHEAD * 2; i++, d += DAY) {
     const e = events.get(idOf(cal, ymd(d)));
@@ -94,13 +101,13 @@ export function saugerLink(): SaugerLink | null {
   return s && c && !c.deleted ? s : null;
 }
 /** Starts or changes the link and takes the appointments over at once. Gives back how many there are. */
-export async function connectSauger(url: string, name: string): Promise<number> {
+export async function connectSauger(url: string, name: string, hours: Hours): Promise<number> {
   const before = saugerLink(), from = ymd(today()), user = store.user, r = await ask(url, name, from), id = saugerCal(), cal: Calendar = store.calendars.get(id) ?? store.newCalendar(t('sgCal'), 'teal', id);
   if (store.user !== user) throw new SaugerError('net');
   // Appointments of someone else, also past ones, leave with their name.
   const old = before?.name === r.name ? [] : mirror(store.events, id, [], ymd(today() - AHEAD * DAY)).filter((i) => i.table === 'events' && !r.duties.some((d) => idOf(id, d.day) === i.after.id));
-  await store.commit([...(!store.calendars.has(id) || cal.deleted ? [{ table: 'calendars' as const, after: { ...cal, deleted: false } }] : []), ...old, ...mirror(store.events, id, r.duties, from).filter((i) => !old.some((o) => o.after.id === i.after.id))]);
-  await store.setSettings({ sauger: { url: folder(url)!, name: r.name, at: new Date().toISOString() } });
+  await store.commit([...(!store.calendars.has(id) || cal.deleted ? [{ table: 'calendars' as const, after: { ...cal, deleted: false } }] : []), ...old, ...mirror(store.events, id, r.duties, from, hours, hours.start !== before?.start || hours.end !== before?.end).filter((i) => !old.some((o) => o.after.id === i.after.id))]);
+  await store.setSettings({ sauger: { url: folder(url)!, name: r.name, at: new Date().toISOString(), ...hours } });
   return r.duties.length;
 }
 /** Ends the link. The calendar and its events stay. */
@@ -115,14 +122,17 @@ export function pullSauger(): Promise<void> {
     const user = store.user, from = ymd(today()), r = await ask(s.url, s.name, from), now = saugerLink();
     // The person may have changed or ended the link, or signed out, in the meantime.
     if (!now || store.user !== user || now.url !== s.url || now.name !== s.name) return;
-    await store.commit(mirror(store.events, saugerCal(), r.duties, from));
-    await store.setSettings({ sauger: { ...now, at: new Date().toISOString() } });
+    const hours = { start: now.start ?? HOURS.start, end: now.end ?? HOURS.end };
+    if (hours.start !== (s.start ?? HOURS.start) || hours.end !== (s.end ?? HOURS.end)) return;
+    await store.commit(mirror(store.events, saugerCal(), r.duties, from, hours));
+    await store.setSettings({ sauger: { ...now, ...hours, at: new Date().toISOString() } });
   })().finally(() => { running = null; });
   return running;
 }
 /** Every two weeks. After a failure it waits an hour before it tries again. */
 export async function pullSaugerIfDue() {
   const s = saugerLink(), age = s ? Date.now() - Date.parse(s.at) : 0;
-  if (!s || (age >= 0 && age < EVERY) || Date.now() - tried < 36e5 || !navigator.onLine) return;
+  // A link from before there were times is due at once, so that its all-day appointments get one.
+  if (!s || (s.start && age >= 0 && age < EVERY) || Date.now() - tried < 36e5 || !navigator.onLine) return;
   await pullSauger().catch((e) => console.warn('sauger', e));
 }
