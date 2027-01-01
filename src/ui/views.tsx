@@ -4,7 +4,7 @@ import { f, fTime, fWd, t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, HOUR, MIN, monday, month1, now, today, wd, weekNo } from '../lib/util.ts';
-import { hours, openDay, still } from './motion.ts';
+import { grip, hours, openDay, still } from './motion.ts';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
 import { readCall } from '../lib/video.ts';
 import { EvIcon } from './bits.tsx';
@@ -212,8 +212,9 @@ export function Strip({ date }: { date: number }) {
 }
 
 interface Box { o: Occ; s: number; e: number; col: number; of: number }
-function layout(list: Occ[], day: number): Box[] {
-  const l = list.map((o) => ({ o, s: Math.max(0, (o.start - day) / MIN), e: Math.min(1440, Math.max((o.end - day) / MIN, (o.start - day) / MIN + 20)), col: 0, of: 1 })).sort((a, b) => a.s - b.s || b.e - a.e);
+/** `least` is the number of minutes the shortest events are drawn with, so that their title can be read. */
+function layout(list: Occ[], day: number, least: number): Box[] {
+  const l = list.map((o) => ({ o, s: Math.max(0, (o.start - day) / MIN), e: Math.min(1440, Math.max((o.end - day) / MIN, (o.start - day) / MIN + least)), col: 0, of: 1 })).sort((a, b) => a.s - b.s || b.e - a.e);
   let grp: Box[] = [], end = -1, lanes: number[] = [];
   const flush = () => { for (const b of grp) b.of = lanes.length; grp = []; lanes = []; };
   for (const b of l) {
@@ -241,7 +242,7 @@ const bodies = new Map<HTMLElement, () => void>();
 /** A newly chosen day starts at its own first hour again. */
 export function resetHours() { moved = false; for (const f of bodies.values()) f(); }
 function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolean; active: boolean }) {
-  const start = date, days = Array.from({ length: n }, (_, i) => start + i * DAY), HH = wide ? 54 : 58, lead = useRef(active);
+  const start = date, days = Array.from({ length: n }, (_, i) => start + i * DAY), HH = wide ? 54 : ui.hour, lead = useRef(active), least = Math.max(20, Math.ceil(1080 / HH));
   lead.current = active;
   const ref = useRef<HTMLDivElement>(null), [ghost, setGhost] = useState<Ghost | null>(null), tick = useNow(), td = dayOf(tick), [sel, setSel] = useState('');
   const base = store.occurrences(start, start + n * DAY), occs = withGhost(base, ghost);
@@ -249,6 +250,9 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
   const early = base.some((o) => !long(o) && days.some((d) => o.end > d && o.start < d + 6 * HOUR)), first = useRef(0), from = useRef(0);
   first.current = early ? 0 : 6 * HH - 10;
   useLayoutEffect(() => { if (!moved) { const el = ref.current!; el.scrollTop = first.current; from.current = el.scrollTop; } }, [early]);
+  // While two fingers change the height, the time between them stays where it is.
+  const was = useRef(HH);
+  useLayoutEffect(() => { if (was.current === HH) return; was.current = HH; const el = ref.current!; el.scrollTop = grip.hour * HH - grip.y; if (lead.current) { moved = true; keepScroll = el.scrollTop; } }, [HH]);
   useEffect(() => { if (!active) setSel(''); }, [active]);
   useLayoutEffect(() => {
     const el = ref.current!;
@@ -309,14 +313,14 @@ function Grid({ date, n, wide, active }: { date: number; n: number; wide: boolea
           {days.map((d) => (
             <div key={d} class={'col' + (wd(d) > 4 ? ' we' : '') + (d === td ? ' now' : '')} data-day={d} style={{ '--hh': px(HH) }}
               onClick={(e) => { if (justDragged()) return; const y = e.clientY - e.currentTarget.getBoundingClientRect().top, s = d + Math.max(0, Math.min(23 * 60, Math.floor((y / HH) * 2) * 30)) * MIN; tapSlot({ start: s, end: s + HOUR, allDay: false }); }}>
-              {held && d === hd && <Handles o={held} d={d} HH={HH} boxes={layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d)} drag={drag} />}
-              {layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d).map(({ o, s, e, col, of }) => {
+              {held && d === hd && <Handles o={held} d={d} HH={HH} boxes={layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d, least)} drag={drag} />}
+              {layout(occs.filter((o) => !long(o) && o.start < d + DAY && (o.end > d || o.start >= d)), d, least).map(({ o, s, e, col, of }) => {
                 const h = ((e - s) / 60) * HH - 2, when = ghost?.key === o.key || n === 1 || wide ? `${fTime(o.start)} – ${fTime(o.end)}` : fTime(o.start);
                 // In the day view an hour has no room for three lines: the place follows the time.
                 const call = o.ev.video_url ? readCall(o.ev.video_url)?.service || t('video') : '', one = n === 1 && h < 62, place = !!o.ev.location && !one && h > 54, video = !!call && !one && h > (o.ev.location ? 72 : 54);
                 const shows = h > 34 || of === 1, lh = n === 1 ? 19 : 16, rest = (n === 1 ? 17 : 15) * (+shows + +place + +video), lines = Math.max(1, Math.floor((h - 8 - rest) / lh));
                 return (
-                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${sel === o.key ? ' held' : ''}${h < 34 ? ' tiny' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
+                  <button type="button" key={o.key} class={`ev ${colorOf(o)}${ghost?.key === o.key ? ' drag' : ''}${sel === o.key ? ' held' : ''}${h < (n === 1 ? 44 : 34) ? ' tiny' : h < 42 ? ' snug' : ''}${n === 1 ? ' big' : ''}`} style={{ top: px((s / 60) * HH + 1), height: px(h), left: `${(col / of) * 100}%`, width: `calc(${100 / of}% - 3px)` }} aria-label={label(o)}
                     onClick={(ev) => { ev.stopPropagation(); open(o)(); }} onPointerDown={drag(o, 'move', true)} onContextMenu={(ev) => ev.preventDefault()}>
                     <b style={{ WebkitLineClamp: lines }}><Ic o={o} s={14} />{o.ev.title || t('untitled')}</b>
                     {shows && <span class="lo">{when}{one && h > 34 && (o.ev.location || call) ? ` · ${o.ev.location || call}` : ''}</span>}
