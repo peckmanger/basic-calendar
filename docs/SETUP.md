@@ -34,17 +34,18 @@ These values end up in the public web page. That is how they are meant to be use
 
 Then open **Settings > Pages** and choose **GitHub Actions** as the source. Every change to `main` now tests and publishes the app. To publish again after changing a variable, open **Actions > Test and publish > Run workflow**.
 
-## 5. Reminders and link previews
+## 5. Reminders, link previews and flight search
 
-1. Deploy the functions, with the [Supabase CLI](https://supabase.com/docs/guides/cli):
-   ```
-   npx supabase login
-   npx supabase functions deploy cal-reminders --project-ref YOUR-PROJECT --no-verify-jwt
-   npx supabase functions deploy cal-preview --project-ref YOUR-PROJECT --no-verify-jwt
-   npx supabase functions deploy cal-flight --project-ref YOUR-PROJECT --no-verify-jwt
-   ```
-   `cal-reminders` checks its own secret, which the database made in step 1, so there is nothing to copy. `cal-preview` reads the title and picture of web pages for links on events, and only answers signed-in people.
-2. Open [`02_reminders.sql`](../supabase/migrations/02_reminders.sql), put your project address into the last line, and run it in the SQL Editor.
+Reminders, previews of links and the flight search each need a small function on the server. GitHub uploads them for you, nothing has to be installed. Sign-in, sync and sharing work without this step.
+
+1. Give GitHub permission to upload:
+   - In Supabase, open [**Account > Access Tokens**](https://supabase.com/dashboard/account/tokens) and create a token. Limit it to **this one project** and to the single permission **Edge Functions: Read and write**. A token without these limits could change every project in the account.
+   - Copy the token. It is shown only once.
+   - On GitHub, open **Settings > Secrets and variables > Actions > Secrets** (not Variables), choose **New repository secret**, name it `SUPABASE_ACCESS_TOKEN` and paste the token.
+   - Open **Actions > Test and publish > Run workflow**. When the job **functions** is green, `cal-reminders`, `cal-preview` and `cal-flight` appear in Supabase under **Edge Functions**. Later changes are uploaded by themselves.
+
+   The token stops working on the day it expires. The app goes on as before; only new versions of the functions are no longer uploaded until you store a new token.
+2. Open [`02_reminders.sql`](../supabase/migrations/02_reminders.sql), copy it into the SQL Editor, put your project address into the last line and run it. There is no secret to copy: the database made its own in step 1.
 3. Wait a minute, then turn notifications on in the app under **Einstellungen**, once per device.
 
 ## 6. Flight search (optional)
