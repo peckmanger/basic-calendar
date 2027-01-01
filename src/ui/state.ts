@@ -17,8 +17,11 @@ export type Panel =
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
+/** Pixels per hour on phones: the smallest is the standard, two fingers make it larger. */
+export const HOUR_MIN = 42, HOUR_MAX = 58;
+export const hourSize = (n: number) => Math.max(HOUR_MIN, Math.min(HOUR_MAX, n || HOUR_MIN));
 export const ui = {
-  view: (saved ?? 'month') as View, date: today(), /** Counts up when a button asks to go to the date, also if it stays the same. */ jump: 0, panels: [] as Panel[], drawer: false, side: true, snack: null as Snack | null, clip: null as Occ | null,
+  view: (saved ?? 'month') as View, date: today(), /** Counts up when a button asks to go to the date, also if it stays the same. */ jump: 0, panels: [] as Panel[], drawer: false, side: true, hour: hourSize(Number(localStorage.getItem('basic-calendar:hour'))), snack: null as Snack | null, clip: null as Occ | null,
 };
 let subs = new Set<() => void>(), timer = 0, n = 0;
 export const onUi = (f: () => void) => { subs.add(f); return () => { subs.delete(f); }; };
