@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ICONS } from '../lib/icons.ts';
 import { t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 
@@ -14,6 +15,8 @@ const P: Record<string, string> = {
 export const Icon = ({ n, s = 22, w = 2 }: { n: string; s?: number; w?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'dots' ? 3.2 : w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
 );
+/** One of the icons for events. */
+export const EvIcon = ({ n, s = 14, w = 2.3 }: { n: string; s?: number; w?: number }) => <svg class="evi" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICONS[n]?.[0]} /></svg>;
 export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: string; onClick: (e: MouseEvent) => void; cls?: string; s?: number }) => (
   <button type="button" class={'ib ' + cls} aria-label={label} title={label} onClick={onClick}><Icon n={n} s={s} /></button>
 );

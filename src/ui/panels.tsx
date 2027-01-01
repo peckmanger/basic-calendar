@@ -9,7 +9,8 @@ import { COLORS, store } from '../lib/store.ts';
 import { supa, sync } from '../lib/sync.ts';
 import type { Calendar, CalSet, Occ } from '../lib/types.ts';
 import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
-import { Dialog, Icon, IconBtn, Segs, Switch } from './bits.tsx';
+import { iconOf } from '../lib/icons.ts';
+import { Dialog, EvIcon, Icon, IconBtn, Segs, Switch } from './bits.tsx';
 import { Reminders } from './event.tsx';
 import { Select } from './menu.tsx';
 import { ZoneSettings } from './zones.tsx';
@@ -186,7 +187,7 @@ export function SearchDialog() {
   const [q, setQ] = useState(''), [cal, setCal] = useState(''), r = useMemo(() => search(q, cal), [q, cal, store.version]), n = r.up.length + r.past.length;
   const row = (o: Occ) => (
     <button type="button" class="hit" key={o.key} onClick={() => { set({ date: dayOf(o.start) }); push({ k: 'details', occ: o }); }}>
-      <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, { month: 'short', year: '2-digit' })}</small></span><i class={'bar ' + colorOf(o)} /><span class="grow el">{o.ev.title || t('untitled')}<small>{f(o.start, { weekday: 'short' })} {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}{o.ev.location ? ` · ${o.ev.location}` : ''}</small></span>{o.masterId && <Icon n="repeat" s={16} />}
+      <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, { month: 'short', year: '2-digit' })}</small></span><i class={'bar ' + colorOf(o)} /><span class="grow el">{iconOf(o.ev) && <EvIcon n={iconOf(o.ev)!} s={16} w={2.1} />}{o.ev.title || t('untitled')}<small>{f(o.start, { weekday: 'short' })} {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}{o.ev.location ? ` · ${o.ev.location}` : ''}</small></span>{o.masterId && <Icon n="repeat" s={16} />}
     </button>
   );
   return (

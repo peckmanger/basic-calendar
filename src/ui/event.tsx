@@ -7,7 +7,7 @@ import { editEvent, newEvent, type Item, type Patch } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Occ } from '../lib/types.ts';
 import { DAY, dayOf, fromYmd, hashId, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
-import { Dialog, Icon, IconBtn, Switch } from './bits.tsx';
+import { Dialog, EvIcon, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
 import { convert } from '../../supabase/functions/_shared/recurrence.ts';
 import { type Link, LINKS_MAX, makeLink } from '../lib/links.ts';
@@ -17,6 +17,8 @@ import { zoneName } from '../lib/zones.ts';
 import { CallCard, CallField, LinkCards, LinksField } from './links.tsx';
 import { away, OtherTimes } from './zones.tsx';
 import { FlightCard } from './flights.tsx';
+import { iconOf, ownIcon } from '../lib/icons.ts';
+import { IconField } from './iconpick.tsx';
 import { MapPreview } from './map.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
@@ -54,7 +56,7 @@ export function Details({ occ }: { occ: Occ }) {
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
       {edit && <IconBtn n="edit" label={t('edit')} onClick={() => push(fl ? { k: 'flight', occ } : { k: 'editor', occ })} />}
     </span>}>
-      <div class={'dt ' + colorOf(occ)}><i class="sq" /><div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
+      <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} w={2.1} /></i> : <i class="sq" />}<div><h3>{e.title || t('untitled')}</h3><p>{whenText(occ)}</p>{!occ.allDay && <OtherTimes occ={occ} start={occ.start} end={occ.end} />}{master?.rrule && <p class="sub">{describe(master.rrule)}</p>}</div></div>
       {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
@@ -130,8 +132,8 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const init = useMemo(() => {
     const base = Math.ceil(now() / HOUR) * HOUR, d = draft ?? { start: ui.date + (base - dayOf(base)), end: ui.date + (base - dayOf(base)) + HOUR, allDay: false };
     return occ
-      ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
-      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', links: [] as Link[], cal: '', rrule: null as string | null, rem: null as number[] | null };
+      ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, icon: src!.icon ?? '', links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
+      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', icon: '', links: [] as Link[], cal: '', rrule: null as string | null, rem: null as number[] | null };
   }, []);
   const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), linkText = useRef('');
   const up = (p: Partial<typeof init>) => { setErr(''); setS((x) => ({ ...x, ...p })); };
@@ -157,7 +159,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     localStorage.setItem('basic-calendar:cal', v.cal);
     const attach = (id: string, c: string): Item[] => [...files.filter((a) => !('event_id' in a)).map((a) => ({ table: 'attachments' as const, after: { ...a, event_id: id, calendar_id: c } })), ...removed.map((a) => ({ table: 'attachments' as const, after: { ...store.attachments.get(a.id)!, deleted: true } }))];
     if (!occ) {
-      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
+      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, icon: v.icon, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
       const hid = store.settings.hidden;
       if (hid.includes(v.cal)) void store.setSettings({ hidden: hid.filter((x) => x !== v.cal) });
       closeAll();
@@ -171,6 +173,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     if (v.loc.location !== o.loc.location || v.loc.lat !== o.loc.lat) Object.assign(p, v.loc);
     if (v.cal !== o.cal) p.calendar_id = v.cal;
     if (v.rrule !== o.rrule) p.rrule = v.rrule && !v.allDay && !occ.allDay ? shiftRule(v.rrule, v.start, convert(v.start, zone(), src!.tz)) : v.rrule;
+    if (v.icon !== o.icon) p.icon = v.icon;
     if (video !== o.video) p.video_url = video;
     if (links !== o.links) p.links = links;
     if (JSON.stringify(v.rem) !== JSON.stringify(o.rem)) p.reminders = v.rem;
@@ -198,6 +201,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input class="inp title" aria-label={t('title')} placeholder={t(occ ? 'title' : 'titlePh')} value={s.title} maxLength={1000} autofocus={!occ} autocomplete="off" onInput={(e) => up({ title: e.currentTarget.value })} />
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}
+        <IconField value={v.icon} own={src ? ownIcon(src) : ''} title={v.title} cls={'c-' + (cal ? store.color(cal) : 'blue')} onPick={(icon) => up({ icon })} />
         <Switch on={v.allDay} label={t('allDay')} onChange={setAll} />
         <div class="line dates"><span>{t('starts')}</span>{dateIn(v.start, (d) => setStart(d + (v.start - dayOf(v.start))), t('starts'))}{!v.allDay && timeIn(v.start, setStart, t('starts'))}</div>
         <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), dayOf(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
