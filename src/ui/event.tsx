@@ -74,9 +74,9 @@ export function Details({ occ }: { occ: Occ }) {
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
       <MapPreview location={e.location} lat={e.lat} lng={e.lng} cls={colorOf(occ)} />
       <LinkCards links={e.links} />
-      {e.notes && <div class="row top"><Icon n="notes" /><p class="grow pre">{e.notes}</p></div>}
+      {e.notes && <div class="row tall-row"><Icon n="notes" /><p class="grow pre">{e.notes}</p></div>}
       {rem.length > 0 && <div class="row"><Icon n="bell" /><span class="grow">{rem.map((m) => remText(m, occ.allDay)).join(', ')}</span></div>}
-      {files.length > 0 && <div class="row top"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
+      {files.length > 0 && <div class="row tall-row"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
       <div class={'row ' + colorOf(occ)}><span class="cicol"><Icon n="cal" /></span><span class="grow">{cal?.name}{cal && store.shared(cal) && <small>{t('ownerIs', cal.owner_email)}</small>}{!edit && <small>{t('readOnly')}</small>}</span></div>
     </Dialog>
   );

@@ -94,7 +94,7 @@ export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store
 /** Up and down: the weeks run on without a break. */
 function MonthList({ date, wide }: { date: number; wide: boolean }) {
   const first = month1(date), ref = useRef<HTMLDivElement>(null), h = Math.floor(useHeight(ref) / 6), [ghost, setGhost] = useState<Ghost | null>(null);
-  const at = useEndless({ ref, axis: 'y', size: h, first: rowOf(first), jump: ui.jump, near: 7, onUser: (pos) => {
+  const [at] = useEndless({ ref, axis: 'y', size: h, first: rowOf(first), jump: ui.jump, near: 7, onUser: (pos) => {
     // The month that fills most of the screen gives the title.
     const m = month1(W0 + (Math.round(pos) + 2) * 7 * DAY + 3 * DAY);
     if (m !== month1(ui.date)) set({ date: inside(m, month1(m, 1)) });
@@ -123,12 +123,22 @@ function MonthPage({ first, wide }: { first: number; wide: boolean }) {
   return <div class="weeks still" ref={ref}>{h > 0 && Array.from({ length: rows }, (_, i) => !wide && store.settings.look === 'glass' ? <RoomyWeek key={i} from={monday(first) + i * 7 * DAY} month={first} top={i * h} h={h} base={base} occs={occs} ghost={ghost} setGhost={setGhost} /> : <Week key={i} r={r0 + i} top={i * h} h={h} first={first} wide={wide} base={base} occs={occs} ghost={ghost} setGhost={setGhost} />)}</div>;
 }
 
+/**
+ * The places where pages come to rest. They are apart from the pages, because Safari remembers its place as "the third
+ * one" and not which one it is: when a page at the front went away, it moved on by one, and so on without end.
+ */
+const REACH = 60;
+const Stops = ({ from, to, w }: { from: number; to: number; w: number }) => useMemo(() => <>{Array.from({ length: to - from }, (_, i) => <i key={from + i} class="stop" style={{ left: px((from + i) * w), width: px(w) }} />)}</>, [from, to, w]);
+
 /** Pages side by side: swipe, or scroll sideways, to go on. */
 function Pager({ k, count, base, wheel, now, onPage, page }: { k: number; count: number; base: number; wheel: 'any' | 'head'; now: () => number; onPage: (p: number) => void; page: (i: number, active: boolean) => ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null), [w, setW] = useState(0), turned = useRef(0), cb = useRef({ now, onPage });
   cb.current = { now, onPage };
   useLayoutEffect(() => { const el = ref.current!, r = new ResizeObserver(() => setW(el.clientWidth)); r.observe(el); setW(el.clientWidth); return () => r.disconnect(); }, []);
-  const at = useEndless({ ref, axis: 'x', size: w, first: k, base, jump: ui.jump, near: 1, onUser: (pos) => { const p = Math.round(pos); if (p !== now()) onPage(p); return p; } });
+  const mid = useRef(k), [at, place] = useEndless({ ref, axis: 'x', size: w, first: k, base, jump: ui.jump, near: 1, onUser: (pos) => { const p = Math.round(pos); if (p !== now()) onPage(p); return p; } });
+  const far = Math.abs(at - mid.current) > REACH - 5;
+  if (far) mid.current = at;
+  useLayoutEffect(() => { if (far) place(at); }, [far]);
   useEffect(() => {
     // A mouse wheel only turns one way: here it turns the pages. In the hour grid that needs Shift or the day names, as the wheel moves the hours.
     const el = ref.current!, turn = (e: WheelEvent) => {
@@ -142,7 +152,7 @@ function Pager({ k, count, base, wheel, now, onPage, page }: { k: number; count:
     el.addEventListener('wheel', turn, { passive: false });
     return () => el.removeEventListener('wheel', turn);
   }, []);
-  return <div class="pages" ref={ref}><div class="broad" style={{ width: px(count * w) }}>{w > 0 && [at - 1, at, at + 1, at + 2].filter((i) => i >= 0 && i < count).map((i) => <div key={`${base}.${i}`} class="pg" inert={i !== k} style={{ left: px(i * w), width: px(w) }}>{page(i, i === k)}</div>)}</div></div>;
+  return <div class="pages" ref={ref}><div class="broad" style={{ width: px(count * w) }}>{w > 0 && <Stops key="stops" from={Math.max(0, mid.current - REACH)} to={Math.min(count, mid.current + REACH)} w={w} />}{w > 0 && [at - 1, at, at + 1, at + 2].filter((i) => i >= 0 && i < count).map((i) => <div key={`${base}.${i}`} class="pg" inert={i !== k} style={{ left: px(i * w), width: px(w) }}>{page(i, i === k)}</div>)}</div></div>;
 }
 
 /** The two points for changing when a held event starts and ends. */
@@ -318,7 +328,7 @@ export function Year({ date }: { date: number }) {
   const y = new Date(date).getUTCFullYear(), ref = useRef<HTMLDivElement>(null), [h, setH] = useState(0);
   // Every year is drawn with the same height, so one measured block gives the place of all the others.
   useLayoutEffect(() => { const el = ref.current!, m = () => setH((el.querySelector('.year') as HTMLElement)?.offsetHeight ?? 0), r = new ResizeObserver(m); r.observe(el); m(); return () => r.disconnect(); }, []);
-  const at = useEndless({ ref, axis: 'y', size: h, first: y - Y0, jump: ui.jump, near: 1.5, onUser: (pos) => {
+  const [at] = useEndless({ ref, axis: 'y', size: h, first: y - Y0, jump: ui.jump, near: 1.5, onUser: (pos) => {
     const n = Y0 + Math.floor(pos + (ref.current!.clientHeight * 0.45) / h), c = new Date(ui.date).getUTCFullYear();
     if (n !== c) set({ date: inside(Date.UTC(n, 0, 1), Date.UTC(n + 1, 0, 1)) });
     return n - Y0;
