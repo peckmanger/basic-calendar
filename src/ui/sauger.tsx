@@ -4,7 +4,7 @@ import { connectSauger, disconnectSauger, SaugerError, saugerLink } from '../lib
 import { store } from '../lib/store.ts';
 import { zone } from '../lib/util.ts';
 import { utcToWall } from '../../supabase/functions/_shared/recurrence.ts';
-import { Dialog, Icon } from './bits.tsx';
+import { Dialog, EvIcon } from './bits.tsx';
 import { closeAll, pop, push, snack } from './state.ts';
 
 const last = (at: string) => f(utcToWall(Date.parse(at), zone()), { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
@@ -35,7 +35,7 @@ export function SaugerDialog() {
     }
   };
   return (
-    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><Icon n="edelweiss" s={28} w={1.6} /></span>}>
+    <Dialog title={t('sgH')} size="small" onClose={pop} head={<span class="sub"><EvIcon n="edelweiss" s={28} w={1.7} /></span>}>
       <form id="sauger" onSubmit={go}>
         <p class="sub">{t('sgSub')}</p>
         <label class="fl">{t('sgUrl')}<input class="inp" type="text" inputMode="url" autocapitalize="off" autocorrect="off" spellcheck={false} required maxLength={300} placeholder="https://" value={url} onInput={(e) => setUrl(e.currentTarget.value)} /></label>

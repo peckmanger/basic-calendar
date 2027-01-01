@@ -1,5 +1,6 @@
 import { convert, utcToWall, wallToUtc } from '../../supabase/functions/_shared/recurrence.ts';
 import { type Flight, flightOf, flightTimes, portText } from './flights.ts';
+import { ICONS, NO_ICON } from './icons.ts';
 import { findCall, readCall } from './video.ts';
 import { WD } from './rule.ts';
 import type { Calendar, Ev } from './types.ts';
@@ -66,6 +67,7 @@ export function exportIcs(events: Ev[], cals: Calendar[]): string {
     const call = readCall(e.video_url);
     if (call) lines.push('CONFERENCE;VALUE=URI;FEATURE=VIDEO:' + call.url);
     e.links.forEach((l, i) => lines.push((i ? 'ATTACH:' : 'URL:') + l.url));
+    if (e.icon) lines.push('X-BASIC-CALENDAR-ICON:' + e.icon);
     lines.push('CATEGORIES:' + esc(cal.name));
     for (const m of e.reminders ?? (e.all_day ? cal.reminders_all_day : cal.reminders)) lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + esc(e.title || 'Termin'), `TRIGGER:${m > 0 ? '-' : ''}PT${Math.abs(m)}M`, 'END:VALARM');
     lines.push('END:VEVENT');
@@ -125,7 +127,7 @@ export function importIcs(text: string, calendar: string, have: (id: string) => 
     const geo = one('GEO')?.value.split(/[;,]/).map(Number);
     const txt = (n: string, max: number) => unesc(one(n)?.value ?? '').slice(0, max);
     const conf = ps.filter((p) => /^(CONFERENCE|X-GOOGLE-CONFERENCE|X-MICROSOFT-SKYPETEAMSMEETINGURL)$/.test(p.name)).map((p) => readCall(p.value)).find((x) => x) ?? findCall(txt('LOCATION', 1000), true) ?? findCall(txt('DESCRIPTION', 20000), true);
-    return { id: orig ? hashId(master + '|' + orig) : master, calendar_id: calendar, title: txt('SUMMARY', 1000), notes: txt('DESCRIPTION', 20000), video_url: conf?.url.slice(0, 2000) ?? '', links: [...new Set(ps.filter((p) => p.name === 'URL' || (p.name === 'ATTACH' && !p.params.ENCODING)).map((p) => readCall(p.value)?.url ?? ''))].filter((u) => u && u !== conf?.url && u.length <= 2000).slice(0, 10).map((url) => ({ url, title: '', text: '', image: '', icon: '' })), flight: null, location: txt('LOCATION', 1000), lat: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[0] : null, lng: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[1] : null,
+    return { id: orig ? hashId(master + '|' + orig) : master, calendar_id: calendar, title: txt('SUMMARY', 1000), notes: txt('DESCRIPTION', 20000), video_url: conf?.url.slice(0, 2000) ?? '', links: [...new Set(ps.filter((p) => p.name === 'URL' || (p.name === 'ATTACH' && !p.params.ENCODING)).map((p) => readCall(p.value)?.url ?? ''))].filter((u) => u && u !== conf?.url && u.length <= 2000).slice(0, 10).map((url) => ({ url, title: '', text: '', image: '', icon: '' })), flight: null, icon: ICONS[txt('X-BASIC-CALENDAR-ICON', 30)] || txt('X-BASIC-CALENDAR-ICON', 30) === NO_ICON ? txt('X-BASIC-CALENDAR-ICON', 30) : '', location: txt('LOCATION', 1000), lat: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[0] : null, lng: geo?.length === 2 && isFinite(geo[0] + geo[1]) ? geo[1] : null,
       all_day: s.allDay, start_local: toWall(s.wall), end_local: toWall(end), tz: s.tz, rrule: rrule && rrule.length <= 500 ? rrule : null, exdates: rid ? [] : ps.filter((p) => p.name === 'EXDATE').flatMap(inZone),
       master_id: orig ? master : null, original_start: orig ?? null, cancelled: one('STATUS')?.value.toUpperCase() === 'CANCELLED', reminders: rem.length ? [...new Set(rem)].slice(0, 10) : null, edited_at: '', deleted: false };
   };

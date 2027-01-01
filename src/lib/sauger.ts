@@ -47,13 +47,13 @@ export function dutiesOf(months: unknown, name: string, from: string, hours: { w
   return [...out.values()];
 }
 const idOf = (cal: string, day: string) => hashId(`${cal}|sauger|${day}`);
-/** What has to change so that the calendar shows these appointments. Only touches events made here, from `from` on; notes, reminders and attachments stay. */
+/** What has to change so that the calendar shows these appointments. Only touches events made here, from `from` on; notes, reminders, icon and attachments stay. */
 export function mirror(events: ReadonlyMap<string, Ev>, cal: string, duties: Duty[], from: string): Item[] {
   const out: Item[] = [], keep = new Set<string>();
   for (const d of duties) {
     const id = idOf(cal, d.day), start = fromYmd(d.day), old = events.get(id), due = { title: d.title, all_day: true, start_local: toWall(start), end_local: toWall(start + DAY), deleted: false };
     keep.add(id);
-    if (!old) out.push({ table: 'events', after: { ...newEvent({ calendar_id: cal, title: d.title, all_day: true, start, end: start + DAY }), id } });
+    if (!old) out.push({ table: 'events', after: { ...newEvent({ calendar_id: cal, title: d.title, all_day: true, start, end: start + DAY }), id, icon: 'edelweiss' } });
     else if (old.deleted || old.title !== due.title || !old.all_day || toWall(Date.parse(old.start_local + 'Z')) !== due.start_local || toWall(Date.parse(old.end_local + 'Z')) !== due.end_local) out.push({ table: 'events', after: { ...old, ...due } });
   }
   for (let i = 0, d = fromYmd(from); i <= AHEAD * 2; i++, d += DAY) {

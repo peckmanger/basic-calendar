@@ -7,7 +7,7 @@ import { Icon, IconBtn, useMedia } from './bits.tsx';
 import { MiniMonth } from './views.tsx';
 
 /** A small window next to a field. It sits in the top layer, so it also shows above dialogs. */
-function Pop({ anchor, onClose, children, cls = '', fit = false }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ComponentChildren; cls?: string; fit?: boolean }) {
+export function Pop({ anchor, onClose, children, cls = '', fit = false }: { anchor: RefObject<HTMLElement | null>; onClose: () => void; children: ComponentChildren; cls?: string; fit?: boolean }) {
   const ref = useRef<HTMLDivElement>(null), close = useRef(onClose);
   close.current = onClose;
   useLayoutEffect(() => {

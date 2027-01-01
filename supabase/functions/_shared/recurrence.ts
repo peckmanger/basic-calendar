@@ -18,6 +18,7 @@ export interface Ev {
   video_url: string;
   links: Link[];
   flight: Flight | Trip | null;
+  icon?: string; // one of the app's own icons; kept on the server inside flight
   location: string;
   lat: number | null;
   lng: number | null;

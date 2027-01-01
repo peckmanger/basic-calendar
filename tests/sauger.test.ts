@@ -39,6 +39,7 @@ describe('Sauger app', () => {
     const shown = () => [...evs.values()].filter((e) => !e.deleted).map((e) => `${e.start_local.slice(0, 10)} ${e.title}`).sort();
     expect(pull(['2027-01-04', 'A'], ['2027-01-09', 'B'])).toBe(2);
     const [first] = evs.values();
+    expect(first.icon).toBe('edelweiss');
     expect([first.all_day, first.start_local, first.end_local]).toEqual([true, '2027-01-04T00:00:00', '2027-01-05T00:00:00']);
     evs.set('own', { ...first, id: 'own', title: 'Own' });
     evs.set(first.id, { ...first, notes: 'key', reminders: [60] });

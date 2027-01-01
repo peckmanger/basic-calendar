@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ICONS } from '../lib/icons.ts';
 import { t } from '../lib/i18n.ts';
 import { store } from '../lib/store.ts';
 
 const P: Record<string, string> = {
-  edelweiss: 'M10.7 9.1Q9.0 5.7 12.0 2.2Q15.0 5.7 13.3 9.1M13.9 9.4Q16.0 6.2 20.5 7.1Q19.0 11.4 15.2 11.7M15.2 12.3Q19.0 12.6 20.5 16.9Q16.0 17.8 13.9 14.6M13.3 14.9Q15.0 18.3 12.0 21.8Q9.0 18.3 10.7 14.9M10.1 14.6Q8.0 17.8 3.5 16.9Q5.0 12.6 8.8 12.3M8.8 11.7Q5.0 11.4 3.5 7.1Q8.0 6.2 10.1 9.4M12 11.99v.02',
   refresh: 'M20 11a8 8 0 0 0-14.300-4L3.500 9.500M3.500 4v5.500H9M4 13a8 8 0 0 0 14.300 4l2.200-2.500M20.500 20v-5.500H15',
   menu: 'M4 6.5h16M4 12h16M4 17.5h16', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.5 15.5 21 21', plus: 'M12 5v14M5 12h14', l: 'M15 5l-7 7 7 7', r: 'M9 5l7 7-7 7', x: 'M6 6l12 12M18 6 6 18', check: 'M5 12.5l4.5 4.5L19 7.5',
   pin: 'M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21M12 7.5a2.3 2.3 0 1 0 0 4.6 2.3 2.3 0 0 0 0-4.6', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5h4', repeat: 'M4 11V9.5A3.5 3.5 0 0 1 7.5 6H19M16 3l3 3-3 3M20 13v1.5a3.5 3.5 0 0 1-3.5 3.5H5M8 21l-3-3 3-3',
@@ -15,6 +15,8 @@ const P: Record<string, string> = {
 export const Icon = ({ n, s = 22, w = 2 }: { n: string; s?: number; w?: number }) => (
   <svg width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={n === 'dots' ? 3.2 : w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={P[n]} /></svg>
 );
+/** One of the icons for events. */
+export const EvIcon = ({ n, s = 14, w = 2.3 }: { n: string; s?: number; w?: number }) => <svg class="evi" width={s} height={s} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width={w} stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d={ICONS[n]?.[0]} /></svg>;
 export const IconBtn = ({ n, label, onClick, cls = '', s }: { n: string; label: string; onClick: (e: MouseEvent) => void; cls?: string; s?: number }) => (
   <button type="button" class={'ib ' + cls} aria-label={label} title={label} onClick={onClick}><Icon n={n} s={s} /></button>
 );
