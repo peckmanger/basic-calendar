@@ -11,6 +11,7 @@ A simple calendar that installs on iPhone, Mac and Windows as a web app and keep
 - Flights with airports, terminals and local times; an outbound and a return flight make a trip
 - Copies one person's appointments from the Sauger app into a calendar of their own
 - On phones: a day opens out of its week, pinch to see three days or the month, hold an event to change its length or copy it, swipe its window up to edit and down to close or save
+- Countdowns to chosen events, a quiet hint when two events overlap, sharing one event as text and calendar file
 - Place suggestions, search, `.ics` import and export (several calendars at once, also the `.zip` from Google Calendar)
 - Icons for events, drawn for this app (`scripts/icons.py`); flights and trips have one by themselves
 - Two looks (Classic and Glass), light and dark, German and English

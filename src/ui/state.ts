@@ -12,7 +12,7 @@ export type View = 'year' | 'month' | 'week' | 'd3' | 'd2' | 'day';
 export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
 export interface Draft { start: number; end: number; allDay: boolean }
 export type Panel =
-  | { k: 'details'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
+  | { k: 'details'; occ: Occ } | { k: 'share'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
   | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'sauger' } | { k: 'import'; sources: Source[] } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
@@ -26,7 +26,7 @@ export function set(p: Partial<typeof ui>) {
   Object.assign(ui, p);
   if (p.view) localStorage.setItem('basic-calendar:view', p.view);
   // Open windows about an event keep the zone they were opened in, so that no time is read in one zone and saved in another.
-  if (p.panels) store.holdZone(p.panels.some((x) => x.k === 'editor' || x.k === 'details' || x.k === 'scope' || x.k === 'flight'));
+  if (p.panels) store.holdZone(p.panels.some((x) => x.k === 'editor' || x.k === 'details' || x.k === 'share' || x.k === 'scope' || x.k === 'flight'));
   for (const f of subs) f();
 }
 export const push = (p: Panel) => set({ panels: [...ui.panels, p], snack: null });

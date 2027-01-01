@@ -5,7 +5,7 @@ import { quickAdd } from '../lib/quickadd.ts';
 import { describe, type Freq, isLast, nthOf, parseRule, type Rule, ruleText, shiftRule, WD } from '../lib/rule.ts';
 import { editEvent, newEvent, type Item, type Patch } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
-import type { Occ } from '../lib/types.ts';
+import type { Ev, Occ } from '../lib/types.ts';
 import { DAY, dayOf, fromYmd, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
 import { Dialog, EvIcon, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
@@ -20,6 +20,8 @@ import { FlightCard } from './flights.tsx';
 import { iconOf, ownIcon } from '../lib/icons.ts';
 import { IconField } from './iconpick.tsx';
 import { MapPreview } from './map.tsx';
+import { countId, countText, nextOf, setCount } from '../lib/glance.ts';
+import { Clash, clashOf } from './glance.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
 
@@ -60,15 +62,18 @@ function When({ occ: o, flight, repeat }: { occ: Occ; flight: boolean; repeat: s
 export function Details({ occ }: { occ: Occ }) {
   const e = occ.ev, cal = store.calendars.get(e.calendar_id), edit = store.canEdit(e.calendar_id), master = occ.masterId ? store.events.get(occ.masterId) : null, files = store.files(e), fl = occ.masterId ? null : flightOf(e);
   const rem = e.reminders ?? (occ.allDay ? cal?.reminders_all_day : cal?.reminders) ?? [];
+  const next = nextOf(countId(occ)), counted = store.settings.count.includes(countId(occ));
   const copy = () => { closeAll(); set({ clip: occ, snack: null }); }, toEdit = () => push(fl ? { k: 'flight', occ } : { k: 'editor', occ });
   return (
     <Dialog title="" size="small" onClose={pop} down={{ run: pop, hint: t('pullClose') }} up={edit ? { run: toEdit, hint: t('edit') } : undefined} head={<span class="acts">
+      <IconBtn n="share" label={t('sendEv')} onClick={() => push({ k: 'share', occ })} />
       <IconBtn n="copy" label={t('copy')} onClick={copy} />
       {edit && <IconBtn n="trash" label={t('del')} onClick={() => removeOcc(occ)} />}
       {edit && <IconBtn n="edit" label={t('edit')} onClick={toEdit} />}
     </span>}>
       <div class={'dt ' + colorOf(occ)}>{iconOf(e) ? <i class="sq"><EvIcon n={iconOf(e)!} s={18} /></i> : <i class="sq" />}<h3>{e.title || t('untitled')}</h3></div>
       <When occ={occ} flight={!!fl} repeat={master?.rrule ? describe(master.rrule) : ''} />
+      <Clash x={clashOf(occ)} self={occ} />
       {fl && <FlightCard e={e} fl={fl} />}
       <CallCard url={e.video_url} />
       {e.location && <a class="row" href={mapUrl(e.location, e.lat, e.lng)} {...mapTarget} aria-label={`${e.location}, ${t('openMap')}`}><Icon n="pin" /><span class="grow">{e.location}</span></a>}
@@ -78,6 +83,7 @@ export function Details({ occ }: { occ: Occ }) {
       {rem.length > 0 && <div class="row"><Icon n="bell" /><span class="grow">{rem.map((m) => remText(m, occ.allDay)).join(', ')}</span></div>}
       {files.length > 0 && <div class="row tall-row"><Icon n="clip" /><div class="grow">{files.map((a) => <FileRow key={a.id} a={a} />)}</div></div>}
       <div class={'row ' + colorOf(occ)}><span class="cicol"><Icon n="cal" /></span><span class="grow">{cal?.name}{cal && store.shared(cal) && <small>{t('ownerIs', cal.owner_email)}</small>}{!edit && <small>{t('readOnly')}</small>}</span></div>
+      {(next || counted) && <div class="row cdrow"><Icon n="hour" /><Switch on={counted} label={t('countdown')} sub={counted && next ? countText(next) : undefined} onChange={(on) => setCount(countId(occ), on)} /></div>}
     </Dialog>
   );
 }
@@ -145,7 +151,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, icon: src!.icon ?? '', links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
       : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', icon: '', links: [] as Link[], cal: '', rrule: null as string | null, rem: null as number[] | null };
   }, []);
-  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), linkText = useRef('');
+  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), had = !!occ && store.settings.count.includes(countId(occ)), [count, setCnt] = useState(had), linkText = useRef('');
   const up = (p: Partial<typeof init>) => { setErr(''); setS((x) => ({ ...x, ...p })); };
   const byHand = (p: Partial<typeof init>) => { setAuto(false); if (q && auto) p = { title: q.title, ...p }; up(p); };
   const q = useMemo(() => (auto && raw.title ? quickAdd(raw.title, now(), dayOf(init.start)) : null), [auto, raw.title]);
@@ -173,10 +179,12 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       const hid = store.settings.hidden;
       if (hid.includes(v.cal)) void store.setSettings({ hidden: hid.filter((x) => x !== v.cal) });
       closeAll();
+      if (count) setCount(e.id, true);
       set({ date: dayOf(v.start) });
       void run([{ table: 'events', after: e }, ...attach(e.id, v.cal)], t('saved'));
       return;
     }
+    if (count !== had) setCount(countId(occ), count);
     const p: Patch = {}, o = init;
     if (v.title.trim() !== o.title) p.title = v.title.trim();
     if (v.notes !== o.notes) p.notes = v.notes;
@@ -196,7 +204,10 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       // Attachment changes come first, so that a split or moved series copies the right ones.
       void (async () => {
         const a = newFiles ? await store.commit(attach(occ.masterId ?? src!.id, src!.calendar_id)) : [];
-        snack(t('saved'), [...a, ...(await store.commit(withTrips(editEvent(store, occ, p, scope))))]);
+        const items = editEvent(store, occ, p, scope), born = items.find((i) => i.table === 'events' && !(i.after as Ev).master_id && !store.events.has(i.after.id));
+        snack(t('saved'), [...a, ...(await store.commit(withTrips(items)))]);
+        // A series that was split or moved goes on under a new id, and its countdown with it.
+        if (count && born && scope !== 'one') setCount(born.after.id, true);
       })();
     };
     // A new repeat rule cannot apply to one occurrence alone.
@@ -207,7 +218,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const dateIn = (x: number, on: (n: number) => void, lab: string, min?: number) => <DateField label={lab} value={x} min={min} onPick={on} />;
   const timeIn = (x: number, on: (n: number) => void, lab: string) => <TimeField label={lab} value={x} onPick={(ms) => on(dayOf(x) + ms)} />;
   return (
-    <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
+    <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current && !count) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input class="inp title" aria-label={t('title')} placeholder={t(occ ? 'title' : 'titlePh')} value={s.title} maxLength={1000} autofocus={!occ} autocomplete="off" onInput={(e) => up({ title: e.currentTarget.value })} />
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}
@@ -217,11 +228,13 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
         <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), dayOf(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
         {!v.allDay && away() && <p class="znote"><Icon n="globe" s={16} /><span>{t('zNote', zoneName(zone()))} <OtherTimes start={v.start} end={v.end} /></span></p>}
         {err && <p class="err" role="alert">{err}</p>}
+        <Clash x={{ start: v.start, end: v.end, allDay: v.allDay, cal: v.cal, title: v.title }} self={occ} />
         <div class="fr"><Icon n="repeat" /><div class="grow"><RepeatEditor value={v.rrule} start={v.start} onChange={(r) => byHand({ start: v.start, end: v.end, allDay: v.allDay, loc: v.loc, rrule: r })} /></div></div>
         <div class="fr"><Icon n="pin" /><div class="grow"><LocationField value={v.loc} onChange={(loc) => up({ loc })} /><MapPreview {...v.loc} cls={'c-' + (cal ? store.color(cal) : 'blue')} /></div></div>
         <div class="fr"><Icon n="video" /><div class="grow"><CallField value={s.video} onChange={(video) => up({ video })} /></div></div>
         <div class="fr"><i class={'sq c-' + (cal ? store.color(cal) : 'blue')} /><Select cls="inp grow" label={t('cal')} value={v.cal} items={editable.map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={(x) => up({ cal: x })} /></div>
         <div class="fr"><Icon n="bell" /><div class="grow"><Reminders value={rem} allDay={v.allDay} onChange={(r) => up({ rem: r })} />{v.rem && <button type="button" class="link" onClick={() => up({ rem: null })}>{t('remDefault')}</button>}</div></div>
+        <div class="fr"><Icon n="hour" /><div class="grow"><Switch on={count} label={t('countdown')} sub={t('cdHint')} onChange={setCnt} /></div></div>
         <div class="fr"><Icon n="notes" /><textarea class="inp grow" rows={3} aria-label={t('notes')} placeholder={t('notes')} value={s.notes} maxLength={20000} onInput={(e) => up({ notes: e.currentTarget.value })} /></div>
         <div class="fr"><Icon n="link" /><div class="grow"><LinksField value={s.links} onChange={(fn) => setS((x) => ({ ...x, links: fn(x.links) }))} onText={(x) => { linkText.current = x; }} /></div></div>
         <div class="fr"><Icon n="clip" /><div class="grow">
