@@ -6,7 +6,7 @@ import { findFlights, type Flight, flightEvent, flightLength, flightOf, flightTi
 import { type Item, newEvent } from '../lib/series.ts';
 import { store } from '../lib/store.ts';
 import type { Ev, Occ } from '../lib/types.ts';
-import { DAY, dayOf, hashId, toMs, ymd } from '../lib/util.ts';
+import { DAY, dayOf, toMs, ymd } from '../lib/util.ts';
 import { Dialog, EvIcon, Icon } from './bits.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, pop, push, replace, run, set, ui, withTrips } from './state.ts';
@@ -44,13 +44,12 @@ const ERR: Record<LookupError, 'flSetup' | 'flLimit' | 'flFailed'> = { setup: 'f
 /** `back` starts with the way back of a flight that was just saved. */
 export function FlightDialog({ occ, back }: { occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } }) {
   const editable = store.cals.filter((c) => store.canEdit(c.id)), old = occ && flightOf(occ.ev), at = old && flightTimes(occ.ev, old);
-  const usual = (editable.find((c) => c.id === localStorage.getItem('basic-calendar:cal')) ?? editable.find((c) => c.id === hashId(store.user + 'private')) ?? editable[0])?.id ?? '';
   const [s, setS] = useState(() => ({ no: old?.no ?? '', airline: old?.airline ?? '', by: old?.by ?? '', day: at ? dayOf(at.dep) : back?.day ?? ui.date, from: old?.from ?? back?.from ?? null, to: old?.to ?? back?.to ?? null, dep: at ? at.dep - dayOf(at.dep) : null as number | null, arr: at ? at.arr - dayOf(at.arr) : null as number | null, t1: old?.from.terminal ?? '', t2: old?.to.terminal ?? '', cal: occ?.ev.calendar_id ?? back?.cal ?? '' }));
   const [found, setFound] = useState<Found[] | LookupError | 'busy' | null>(null), [err, setErr] = useState(''), [, ready] = useState(false), turn = useRef(0);
   useEffect(() => { loadPorts().then(() => ready(true)).catch(() => setErr(t('needOnline'))); return () => { turn.current++; }; }, []);
   // Anything typed by hand is no longer the answer of the service.
   const up = (p: Partial<typeof s>) => { setErr(''); setS((x) => ({ ...x, by: '', airline: p.no !== undefined ? '' : x.airline, ...p })); };
-  const no = readNo(s.no), cal = s.cal || usual, both = s.from && s.to, can = !!no || (!s.no.trim() && !!both);
+  const no = readNo(s.no), cal = s.cal || store.newCal, both = s.from && s.to, can = !!no || (!s.no.trim() && !!both);
   const dep = s.dep === null ? null : s.day + s.dep, arr = both && dep !== null && s.arr !== null ? landing(s.from!, s.to!, dep, s.arr) : null;
 
   const search = async () => {

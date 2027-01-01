@@ -61,7 +61,7 @@ export function moveOcc(occ: Occ, p: Patch) {
 export function removeOcc(occ: Occ) { withScope(occ, t('scopeDel'), (s) => { closeAll(); void run(deleteEvent(store, occ, s), t('deleted')); }); }
 export function paste(day: number) {
   if (!ui.clip) return;
-  const c = ui.clip.ev.calendar_id, cal = store.canEdit(c) ? c : store.cals.find((x) => store.canEdit(x.id))?.id;
+  const c = ui.clip.ev.calendar_id, cal = store.canEdit(c) ? c : store.newCal;
   if (cal) void run(pasteEvent(store, ui.clip, day, cal), t('pasted', fDay(day)));
 }
 /** Tapping an empty spot: paste there if something was copied, otherwise start a new event. */

@@ -129,7 +129,7 @@ export function SetDialog({ set: g }: { set: CalSet | null }) {
 }
 
 export function SettingsDialog() {
-  const s = store.settings, [ps, setPs] = useState<PushState | null>(null), [msg, setMsg] = useState(''), [ask, setAsk] = useState(false);
+  const s = store.settings, [ps, setPs] = useState<PushState | null>(null), [msg, setMsg] = useState(''), [ask, setAsk] = useState(false), edit = store.cals.filter((c) => store.canEdit(c.id));
   useEffect(() => { void pushState().then(setPs); }, []);
   const doImport = async (files: File[]) => {
     if (!files.length) return;
@@ -156,6 +156,7 @@ export function SettingsDialog() {
       <div class="srow"><span>{t('look')}</span><Segs label={t('look')} items={[['classic', 'Classic'], ['glass', 'Glass']]} value={s.look} onPick={(look) => void store.setSettings({ look })} /></div>
       <div class="srow"><span>{t('dark')}</span><Segs label={t('dark')} items={[['auto', t('dAuto')], ['light', t('dOff')], ['dark', t('dOn')]]} value={s.theme} onPick={(theme) => void store.setSettings({ theme })} /></div>
       <div class="srow"><span>{t('monthDir')}</span><Segs label={t('monthDir')} items={[['y', t('dirY')], ['x', t('dirX')]]} value={s.monthScroll} onPick={(monthScroll) => void store.setSettings({ monthScroll })} /></div>
+      <div class="srow"><span>{t('defCal')}<small class="sub">{t('defCalHint')}</small></span><Select cls="inp short" label={t('defCal')} value={edit.some((c) => c.id === s.defCal) ? s.defCal : ''} items={[{ v: '', l: t('defCalLast') }, ...edit.map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))]} onPick={(defCal) => void store.setSettings({ defCal })} /></div>
       <Switch on={s.holidays} label={t('hols')} sub={t('germany')} onChange={(holidays) => void store.setSettings({ holidays })} />
       {s.holidays && <HolidayState />}
       <ZoneSettings />
