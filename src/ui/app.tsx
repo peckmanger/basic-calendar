@@ -67,7 +67,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
     <div class={'app' + (wide ? ' wide' : ' phone')}>
       {wide ? (
         <header class="top">
-          <IconBtn n="menu" s={24} label={t('menu')} onClick={() => set({ side: !ui.side })} /><Logo /><span class="brand">{t('app')}</span>
+          <IconBtn n="menu" s={24} label={t('menu')} onClick={() => set({ side: !ui.side })} /><button type="button" class="create" onClick={newEv}><Icon n="plus" s={20} />{t('create')}</button>
           <button type="button" class="outl" onClick={toToday}>{t('today')}</button><IconBtn n="l" label={t('prev')} onClick={() => go(-1)} /><IconBtn n="r" label={t('next')} onClick={() => go(1)} />
           <h1>{view === 'year' ? yr : view === 'day' ? dayT : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}<ZoneButton wide /><Refresh s={22} />
           <button type="button" class="sfield" onClick={() => push({ k: 'search' })}><Icon n="search" s={20} />{t('search')}</button>{segs}
@@ -85,7 +85,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       )}
       <ZoneBar />
       <div class="body" ref={body}>
-        {wide && ui.side && <aside aria-label={t('cals')}><button type="button" class="create" onClick={newEv}><Icon n="plus" s={24} />{t('create')}</button><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => { resetHours(); set({ date: d }); }} /><CalendarList /></aside>}
+        {wide && ui.side && <aside aria-label={t('cals')}><MiniMonth month={month1(date)} sel={date} title={`${mon} ${yr}`} onDay={(d) => { resetHours(); set({ date: d }); }} /><CalendarList /></aside>}
         <main key={view} class={'v-' + view}>
           {view === 'year' ? <Year date={date} /> : view === 'month' ? <Month date={date} wide={wide} /> : <>{!wide && view === 'day' && <Strip date={date} />}<Pages date={date} n={SPAN[view]} wide={wide} /></>}
         </main>

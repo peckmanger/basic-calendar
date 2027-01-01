@@ -66,7 +66,7 @@ const monthAt = (u: number) => { let a = 0, b = COUNT - 1; while (a < b) { const
 
 export function RoomyMonths({ date }: { date: number }) {
   const ref = useRef<HTMLDivElement>(null), [ghost, setGhost] = useState<Ghost | null>(null), td = today();
-  const at = useEndless({ ref, axis: 'y', size: U, first: STARTS[index(date)] + 1, jump: ui.jump, near: 24, onUser: (pos) => {
+  const [at] = useEndless({ ref, axis: 'y', size: U, first: STARTS[index(date)] + 1, jump: ui.jump, near: 24, onUser: (pos) => {
     const i = monthAt(pos + 5);
     if (i !== index(ui.date)) set({ date: inside(first(i), first(i + 1)) });
     return STARTS[index(ui.date)] + 1;
