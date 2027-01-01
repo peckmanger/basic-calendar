@@ -1,0 +1,41 @@
+name: Keep Supabase awake
+
+# Supabase pauses a free project after about a week with too little use of its database:
+# https://supabase.com/docs/guides/platform/free-project-pausing
+# So this asks the calendar's own reminder function a few times a day. The function looks into the database
+# before it turns away anyone without its secret, so the answer 403 means: the database is awake. No password needed.
+on:
+  schedule:
+    - cron: '23 */4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/keep-awake.yml]
+
+permissions:
+  actions: write
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SUPABASE_URL: ${{ vars.VITE_SUPABASE_URL }}
+    steps:
+      - if: env.SUPABASE_URL == ''
+        run: echo "::notice::Nothing to do, because the variable VITE_SUPABASE_URL is not set."
+      - if: env.SUPABASE_URL != ''
+        run: |
+          for wait in 20 60 0; do
+            code=$(curl -s -m 40 -o /dev/null -w '%{http_code}' -X POST "${SUPABASE_URL%/}/functions/v1/cal-reminders" || true)
+            echo "Answer: $code"
+            if [ "$code" = 403 ]; then exit 0; fi
+            sleep "$wait"
+          done
+          echo "::error::The calendar's database did not answer. If Supabase has paused the project, open supabase.com/dashboard and restore it."
+          exit 1
+      # GitHub switches off schedules in public repositories after 60 days without activity. Switching this one on again each time is meant to prevent that.
+      - if: always()
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/keep-awake.yml/enable" || echo "::warning::Could not renew the schedule."
+        env:
+          GH_TOKEN: ${{ github.token }}
