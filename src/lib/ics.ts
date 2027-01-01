@@ -6,7 +6,7 @@ import type { Calendar, Ev } from './types.ts';
 import { DAY, dayOf, hashId, MIN, toMs, toWall, zone, wd } from './util.ts';
 
 const esc = (s: string) => s.replace(/[\\;,]/g, '\\$&').replace(/\r?\n/g, '\\n');
-const unesc = (s: string) => s.replace(/\\([\\;,nN])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c));
+export const unesc = (s: string) => s.replace(/\\([\\;,nN])/g, (_, c) => (c === 'n' || c === 'N' ? '\n' : c));
 const cd = (w: string) => w.slice(0, 19).replace(/[-:]/g, '');
 const enc = new TextEncoder();
 function foldLine(l: string): string {
@@ -41,7 +41,7 @@ function flightLines(e: Ev, fl: Flight): string {
 export function exportIcs(events: Ev[], cals: Calendar[]): string {
   const byId = new Map(cals.map((c) => [c.id, c]));
   const live = events.filter((e) => !e.deleted && byId.has(e.calendar_id));
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Basic Calendar//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + esc(cals.length === 1 ? cals[0].name : 'Basic Calendar')];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Basic Calendar//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:' + esc(cals.length === 1 ? cals[0].name : 'Basic Calendar'), ...[...new Map(cals.map((c) => [esc(c.name), c.color]))].map(([n, c]) => `X-BASIC-CALENDAR;COLOR=${c}:${n}`)];
   for (const tz of new Set(live.filter((e) => !e.all_day && e.tz !== 'UTC').map((e) => e.tz))) lines.push(...vtimezone(tz));
   const time = (k: string, w: string, e: Ev) => (e.all_day ? `${k};VALUE=DATE:${cd(w).slice(0, 8)}` : e.tz === 'UTC' ? `${k}:${cd(w)}Z` : `${k};TZID=${e.tz}:${cd(w)}`);
   for (const e of live) {
@@ -98,8 +98,8 @@ function when(p: Prop): { wall: number; allDay: boolean; tz: string } | null {
 }
 const dur = (s: string) => { const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(s.trim()); return m ? (m[1] === '-' ? -1 : 1) * ((+(m[2] ?? 0) * 7 + +(m[3] ?? 0)) * DAY + +(m[4] ?? 0) * 60 * MIN + +(m[5] ?? 0) * MIN + +(m[6] ?? 0) * 1000) : null; };
 
-/** Importing the same file twice updates the events instead of doubling them, because ids come from the file's UIDs. */
-export function importIcs(text: string, calendar: string): { events: Ev[]; skipped: number } {
+/** Importing the same file twice updates the events instead of doubling them, because ids come from the file's UIDs. Events exported from here that are still in the calendar (`have`) stay as they are. */
+export function importIcs(text: string, calendar: string, have: (id: string) => boolean = () => false): { events: Ev[]; skipped: number } {
   const lines = text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n').replace(/\n[ \t]/g, '').split('\n');
   const events: Ev[] = [];
   let skipped = 0, cur: Prop[] | null = null, alarm = false, alarms: Prop[] = [];
@@ -136,6 +136,7 @@ export function importIcs(text: string, calendar: string): { events: Ev[]; skipp
     if (u === 'BEGIN:VALARM') { alarm = true; continue; }
     if (u === 'END:VALARM') { alarm = false; continue; }
     if (u === 'END:VEVENT') {
+      if (have(/^(.+)@basic-calendar$/.exec(cur.find((p) => p.name === 'UID')?.value ?? '')?.[1] ?? '')) { cur = null; continue; }
       let e: Ev | null = null;
       try { e = build(cur); } catch { /* counted below */ }
       if (e && (!e.cancelled || e.master_id)) events.push(e); else skipped++;

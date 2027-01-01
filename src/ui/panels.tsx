@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import { CLOUD } from '../lib/config.ts';
 import { f, fTime, t } from '../lib/i18n.ts';
 import { STATES } from '../lib/holidays.ts';
-import { exportIcs, importIcs } from '../lib/ics.ts';
+import { exportIcs } from '../lib/ics.ts';
+import { readFiles } from '../lib/importer.ts';
 import { disablePush, enablePush, pushState, type PushState, refreshPush } from '../lib/push.ts';
 import { COLORS, store } from '../lib/store.ts';
 import { supa, sync } from '../lib/sync.ts';
@@ -125,14 +126,13 @@ export function SetDialog({ set: g }: { set: CalSet | null }) {
 }
 
 export function SettingsDialog() {
-  const s = store.settings, [ps, setPs] = useState<PushState | null>(null), [msg, setMsg] = useState(''), [into, setInto] = useState(store.cals.find((c) => store.canEdit(c.id))?.id ?? ''), [ask, setAsk] = useState(false);
+  const s = store.settings, [ps, setPs] = useState<PushState | null>(null), [msg, setMsg] = useState(''), [ask, setAsk] = useState(false);
   useEffect(() => { void pushState().then(setPs); }, []);
-  const doImport = async (file: File | undefined) => {
-    if (!file) return;
-    const { events, skipped } = importIcs(await file.text(), into);
-    if (!events.length) { setMsg(t('importNone')); return; }
-    closeAll();
-    void run(events.map((after) => ({ table: 'events', after })), t('imported', events.length) + (skipped ? `, ${t('skipped', skipped)}` : ''));
+  const doImport = async (files: File[]) => {
+    if (!files.length) return;
+    setMsg('');
+    const sources = await readFiles(files).catch((e) => { console.warn('import', e); return []; });
+    if (sources.length) push({ k: 'import', sources }); else setMsg(t('importNone'));
   };
   const doExport = () => {
     const l = document.createElement('a');
@@ -160,8 +160,8 @@ export function SettingsDialog() {
       {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
         : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}
       <h3>{t('impExp')}</h3>
-      <div class="fl">{t('importTo')}<Select label={t('importTo')} value={into} items={store.cals.filter((c) => store.canEdit(c.id)).map((c) => ({ v: c.id, l: c.name, c: store.color(c) }))} onPick={setInto} /></div>
-      <label class="filebtn">{t('import')}<input type="file" accept=".ics,text/calendar" onChange={(e) => { const x = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void doImport(x); }} /></label>
+      <label class="filebtn">{t('import')}<input type="file" multiple accept=".ics,.zip,text/calendar,application/zip" onChange={(e) => { const x = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; void doImport(x); }} /></label>
+      <p class="sub">{t('impHow')}</p>
       <button type="button" class="filebtn" onClick={doExport}>{t('export')}</button>
       {msg && <p class="err" role="alert">{msg}</p>}
       {CLOUD && <><h3>{t('account')}</h3><div class="srow"><span class="el">{store.email}</span>{!ask && <button type="button" class="link" onClick={out}>{t('out')}</button>}</div>

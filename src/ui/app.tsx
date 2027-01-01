@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { f, t } from '../lib/i18n.ts';
+import { CLOUD } from '../lib/config.ts';
 import { store } from '../lib/store.ts';
 import { sync } from '../lib/sync.ts';
 import { applyTheme } from '../lib/theme.ts';
@@ -8,6 +9,7 @@ import { Auth } from './auth.tsx';
 import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
 import { Details, Editor, ScopeDialog } from './event.tsx';
 import { CalendarDialog, CalendarList, HolidayDialog, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { ImportDialog } from './import.tsx';
 import { FlightDialog } from './flights.tsx';
 import { ZoneBar, ZoneButton, ZoneDialog, ZonePicker, zoneShown } from './zones.tsx';
 import { onUi, push, set, SPAN, ui, undo, type View } from './state.ts';
@@ -39,9 +41,22 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
   const date = ui.date;
   const views: [View, string][] = wide ? [['year', t('year')], ['month', t('month')], ['week', t('week')], ['day', t('day')]] : [['year', t('year')], ['month', t('month')], ['d3', t('d3')], ['d2', t('d2')], ['day', t('day')]];
   const mon = f(date, { month: 'long' }), yr = String(new Date(date).getUTCFullYear()), same = yr === String(new Date(now()).getUTCFullYear());
+  // The day view has no row of day names: its date stands in the title.
+  const dayT = f(date, wide ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : same ? { weekday: 'short', day: 'numeric', month: 'short' } : { day: 'numeric', month: 'numeric', year: 'numeric' });
   const segs = <Segs label={t('cals')} items={views} value={view} onPick={(v) => set({ view: v })} />;
   const isNow = view === 'month' ? month1(date) === month1(today()) : view === 'year' ? same : date === today();
-  const tight = glass && zoneShown(); // four buttons beside the big title
+  const tight = CLOUD || glass && zoneShown(); // many buttons beside the title
+  // A long date beside many buttons gets smaller letters instead of being cut off.
+  const title = useRef<HTMLHeadingElement>(null);
+  useLayoutEffect(() => {
+    const el = title.current;
+    if (!el) return;
+    const fit = () => { el.style.fontSize = ''; for (let i = 0; i < 3 && el.scrollWidth > el.clientWidth; i++) el.style.fontSize = `${Math.max(14, Math.floor((parseFloat(getComputedStyle(el).fontSize) * el.clientWidth) / el.scrollWidth * 2) / 2)}px`; };
+    const r = new ResizeObserver(fit);
+    r.observe(el.parentElement!);
+    fit();
+    return () => r.disconnect();
+  }, [wide, glass, view, date, store.version]);
   const toToday = () => set({ date: today(), jump: ui.jump + 1 });
   return (
     <div class={'app' + (wide ? ' wide' : ' phone')}>
@@ -49,15 +64,15 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
         <header class="top">
           <IconBtn n="menu" s={24} label={t('menu')} onClick={() => set({ side: !ui.side })} /><Logo /><span class="brand">{t('app')}</span>
           <button type="button" class="outl" onClick={toToday}>{t('today')}</button><IconBtn n="l" label={t('prev')} onClick={() => go(-1)} /><IconBtn n="r" label={t('next')} onClick={() => go(1)} />
-          <h1>{view === 'year' ? yr : view === 'day' ? f(date, { day: 'numeric', month: 'long', year: 'numeric' }) : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}<ZoneButton wide />
+          <h1>{view === 'year' ? yr : view === 'day' ? dayT : `${mon} ${yr}`}</h1>{view !== 'year' && view !== 'month' && <span class="kwb">{t('kw')} {weekNo(date)}</span>}<ZoneButton wide /><Refresh s={22} />
           <button type="button" class="sfield" onClick={() => push({ k: 'search' })}><Icon n="search" s={20} />{t('search')}</button>{segs}
         </header>
       ) : (
         <>
           <header class="top">
             {!glass && <IconBtn n="menu" s={24} label={t('cals')} onClick={() => set({ drawer: true })} />}
-            <h1><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : tight && !same ? f(date, { month: 'short' }) : mon}{view !== 'year' && (!same || glass && !tight) ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
-            <div class="tbtns"><ZoneButton wide={false} /><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
+            <h1 ref={title}><button type="button" onClick={() => set({ view: view === 'month' ? 'year' : 'month' })}>{view === 'year' ? yr : view === 'day' ? dayT : tight && (!same || glass && zoneShown()) ? f(date, { month: 'short' }) : mon}{view !== 'year' && view !== 'day' && (!same || glass && !tight) ? <span class="y"> {yr}</span> : null}{!glass && <Icon n="down" s={20} />}</button></h1>
+            <div class="tbtns"><ZoneButton wide={false} /><Refresh s={23} /><IconBtn n="search" s={24} label={t('search')} onClick={() => push({ k: 'search' })} />{glass && <IconBtn n="sliders" label={t('cals')} onClick={() => set({ drawer: true })} />}
               <button type="button" class={'ib tod' + (isNow ? '' : ' away')} aria-label={t('today')} onClick={toToday}><i>{new Date(today()).getUTCDate()}</i></button></div>
           </header>
           {!glass && <div class="vbar">{segs}</div>}
@@ -72,10 +87,15 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
       {!wide && ui.drawer && <Drawer />}
-      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      {ui.panels.map((p, i) => p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'import' ? <ImportDialog key={i} sources={p.sources} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
       <Bars />
     </div>
   );
+}
+/** Fetches the newest state from the cloud at once. Without an account there is nothing to fetch. */
+function Refresh({ s }: { s: number }) {
+  const [busy, setBusy] = useState(false);
+  return CLOUD ? <IconBtn n="refresh" s={s} cls={busy ? 'busy' : ''} label={t('refresh')} onClick={() => { if (busy) return; setBusy(true); void sync.refresh().finally(() => setBusy(false)); }} /> : null;
 }
 function Drawer() {
   const ref = useRef<HTMLDialogElement>(null);
