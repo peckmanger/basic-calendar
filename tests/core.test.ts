@@ -253,6 +253,20 @@ describe('time zones', () => {
       expect([...s.events.values()][0].start_local).toBe('2027-01-04T12:00:00');
     } finally { setZone('Europe/Berlin'); }
   });
+  it('takes times in the standard zone while another one is in use', () => {
+    setZone('Asia/Tokyo');
+    try {
+      // New: 15:00 in Berlin is 23:00 in Tokyo, and a repeat keeps 15:00 in Berlin after the change to summer time.
+      const n = new Src(newEvent({ calendar_id: C, tz: 'Europe/Berlin', start: ms('2027-03-22T15:00'), end: ms('2027-03-22T16:00'), rrule: 'FREQ=WEEKLY;BYDAY=MO' }));
+      expect(n.list('2027-03-01', '2027-04-01')).toEqual(['03-22T23:00', '03-29T22:00']);
+      // Edited: an event made in Tokyo moves to the other zone together with its time.
+      const s = new Src(mk('2027-01-04T15:00', '2027-01-04T16:00', { tz: 'Asia/Tokyo' }));
+      s.edit('2027-01-04', { tz: 'Europe/Berlin', start: ms('2027-01-04T23:00'), end: ms('2027-01-05T00:00') }, 'all');
+      const e = [...s.events.values()][0];
+      expect([e.tz, e.start_local, e.end_local]).toEqual(['Europe/Berlin', '2027-01-04T15:00:00', '2027-01-04T16:00:00']);
+      expect(s.list()).toEqual(['01-04T23:00']);
+    } finally { setZone('Europe/Berlin'); }
+  });
   it('finds zones by city, country and German name', async () => {
     const { searchZones, diffText } = await import('../src/lib/zones.ts');
     expect(searchZones('tokio')[0]).toBe('Asia/Tokyo');
