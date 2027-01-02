@@ -11,12 +11,14 @@ import { supa, sync } from '../lib/sync.ts';
 import type { Calendar, CalSet, Occ } from '../lib/types.ts';
 import { DAY, dayOf, fold, today, uid } from '../lib/util.ts';
 import { iconOf } from '../lib/icons.ts';
+import { allSeries, countText, freqOf, type Series } from '../lib/glance.ts';
+import { describe } from '../lib/rule.ts';
 import { Dialog, EvIcon, Icon, IconBtn, Segs, Switch } from './bits.tsx';
 import { Reminders } from './event.tsx';
 import { Select } from './menu.tsx';
 import { SaugerSettings } from './sauger.tsx';
 import { ZoneSettings } from './zones.tsx';
-import { closeAll, colorOf, holColor, pop, push, run, set, snack, ui } from './state.ts';
+import { closeAll, colorOf, holColor, newSeries, pop, push, run, set, snack, ui } from './state.ts';
 
 const flip = <T,>(l: T[], x: T) => (l.includes(x) ? l.filter((y) => y !== x) : [...l, x]);
 
@@ -42,6 +44,8 @@ export function CalendarList() {
       {mine.map(row)}
       <div class="calrow"><button type="button" role="switch" aria-checked={s.holidays} class="row" onClick={() => void store.setSettings({ holidays: !s.holidays })}><i class={`box ${holColor()}${s.holidays ? ' on' : ''}`}>{s.holidays && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{t('hols')}</span></button><IconBtn n="dots" s={18} label={`${t('edit')}: ${t('hols')}`} onClick={() => { set({ drawer: false }); push({ k: 'holidays' }); }} /></div>
       {shared.length > 0 && <><div class="sech"><h2>{t('sharedCals')}</h2></div>{shared.map(row)}</>}
+      <div class="sech"><h2>{t('series')}</h2><IconBtn n="plus" s={18} label={t('newSeries')} onClick={() => { set({ drawer: false }); newSeries(); }} /></div>
+      <button type="button" class="row" onClick={() => { set({ drawer: false }); push({ k: 'series' }); }}><Icon n="repeat" /><span class="grow">{t('seriesAll')}</span></button>
       <button type="button" class="row flbtn" onClick={() => { set({ drawer: false }); push({ k: 'flight', occ: null }); }}><EvIcon n="plane" s={22} /><span class="grow">{t('flAdd')}</span></button>
       <button type="button" class="row setbtn" onClick={() => { set({ drawer: false }); push({ k: 'settings' }); }}><Icon n="sliders" /><span class="grow">{t('settings')}</span></button>
       <SyncLine />
@@ -205,6 +209,27 @@ export function SearchDialog() {
       {r.up.slice(0, q ? 100 : 15).map(row)}
       {r.past.length > 0 && <hr />}
       {r.past.slice(0, 100).map(row)}
+    </Dialog>
+  );
+}
+const FREQ = [['DAILY', 'rDaily'], ['WEEKLY', 'rWeekly'], ['MONTHLY', 'rMonthly'], ['YEARLY', 'rYearly'], ['', 'rCustom']] as const;
+/** Every recurring event once, by how often it repeats, with its next date. */
+export function SeriesDialog() {
+  const { now: on, ended } = useMemo(allSeries, [store.version, today()]);
+  const row = ({ e, o }: Series, over = false) => {
+    const c = store.calendars.get(e.calendar_id);
+    return (
+      <button type="button" class="hit" key={e.id} onClick={() => { set({ date: dayOf(o.start) }); push({ k: 'details', occ: o }); }}>
+        <span class="hd"><b>{new Date(o.start).getUTCDate()}</b><small>{f(o.start, over ? { month: 'short', year: '2-digit' } : { month: 'short' })}</small></span><i class={'bar ' + colorOf(o)} />
+        <span class="grow el">{iconOf(e) && <EvIcon n={iconOf(e)!} s={16} />}{e.title || t('untitled')}<small>{describe(e.rrule!)} · {o.allDay ? t('allDay') : `${fTime(o.start)} – ${fTime(o.end)}`}</small><small>{c?.name}{over ? '' : ` · ${countText(o)}`}</small></span>
+      </button>
+    );
+  };
+  return (
+    <Dialog title={t('series')} onClose={pop} head={<button type="button" class="prim" onClick={newSeries}>{t('newShort')}</button>}>
+      {on.length + ended.length === 0 && <p class="sub">{t('seriesNone')}</p>}
+      {FREQ.map(([k, l]) => { const list = on.filter((x) => freqOf(x.e) === k); return list.length > 0 && <section class="sers" key={k} aria-label={t(l)}><h3>{t(l)}</h3>{list.map((x) => row(x))}</section>; })}
+      {ended.length > 0 && <details class="sers"><summary>{t('seriesOver', ended.length)}</summary>{ended.map((x) => row(x, true))}</details>}
     </Dialog>
   );
 }

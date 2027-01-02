@@ -5,7 +5,7 @@ A simple calendar that installs on iPhone, Mac and Windows as a web app and keep
 - Year, month, week and day on a computer; year, month, 3 days, 2 days and day on a phone
 - Drag to move or resize, copy and paste, undo
 - Several calendars, a default one for new events, groups of calendars, sharing with another person (view or edit)
-- Repeating events, reminders as push notifications, attachments
+- Repeating events with a list of all of them, reminders as push notifications, attachments
 - Quick add: "Zahnarzt Freitag 15 Uhr" or "Dentist Friday 3pm"
 - German public holidays, nationwide or per state
 - Flights with airports, terminals and local times; an outbound and a return flight make a trip

@@ -17,6 +17,25 @@ export function nextOf(id: string): Occ | null {
   for (const years of e?.rrule ? [1.1, 8.1] : [150]) { const o = expand(all, today() - 60 * DAY, today() + years * 366 * DAY, zone()).find((x) => Math.max(x.end, x.start + MIN) > at); if (o) return o; }
   return null;
 }
+
+// ---- recurring events
+/** A series with its next date, or its last one if it is over. */
+export interface Series { e: Ev; o: Occ }
+export const freqOf = (e: Ev) => { const k = /FREQ=(\w+)/.exec(e.rrule ?? '')?.[1] ?? ''; return ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(k) ? k : ''; };
+export function allSeries(): { now: Series[]; ended: Series[] } {
+  const out = { now: [] as Series[], ended: [] as Series[] }, changed = new Map<string, Ev[]>();
+  for (const e of store.events.values()) if (e.master_id && !e.deleted) changed.set(e.master_id, [...(changed.get(e.master_id) ?? []), e]);
+  for (const e of store.events.values()) {
+    if (e.deleted || !e.rrule || e.master_id || store.calendars.get(e.calendar_id)?.deleted !== false) continue;
+    const next = nextOf(e.id);
+    if (next) { out.now.push({ e, o: next }); continue; }
+    const last = expand([e, ...(changed.get(e.id) ?? [])], Date.UTC(1900, 0, 1), today() + DAY, zone()).pop();
+    if (last) out.ended.push({ e, o: last });
+  }
+  out.now.sort((a, b) => a.o.start - b.o.start); out.ended.sort((a, b) => b.o.start - a.o.start);
+  return out;
+}
+
 let memo = { key: '', list: [] as Occ[] };
 export function countdowns(): Occ[] {
   const s = store.settings, key = `${store.version}|${Math.floor(now() / MIN)}`;

@@ -23,7 +23,7 @@ import { MapPreview } from './map.tsx';
 import { countId, countText, nextOf, setCount } from '../lib/glance.ts';
 import { Clash, clashOf } from './glance.tsx';
 import { DateField, Select, TimeField } from './menu.tsx';
-import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
+import { closeAll, colorOf, type Draft, finish, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
 
 export function remText(m: number, allDay: boolean): string {
   // All-day reminders come at nine in the morning, so a day before is 15 hours before midnight.
@@ -159,10 +159,10 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   // Weekdays of a rule count in the event's own zone; on screen they follow the zone in use.
   const toShown = (r: string | null) => (r && occ && !occ.allDay ? shiftRule(r, convert(occ.start, zone(), src!.tz), occ.start) : r);
   const init = useMemo(() => {
-    const base = Math.ceil(now() / HOUR) * HOUR, d = draft ?? { start: ui.date + (base - dayOf(base)), end: ui.date + (base - dayOf(base)) + HOUR, allDay: false };
+    const base = Math.ceil(now() / HOUR) * HOUR, d: Draft = draft ?? { start: ui.date + (base - dayOf(base)), end: ui.date + (base - dayOf(base)) + HOUR, allDay: false };
     return occ
       ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, icon: src!.icon ?? '', links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
-      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', icon: '', links: [] as Link[], cal: '', rrule: null as string | null, rem: null as number[] | null };
+      : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', icon: '', links: [] as Link[], cal: '', rrule: d.rrule ?? null as string | null, rem: null as number[] | null };
   }, []);
   const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), had = !!occ && store.settings.count.includes(countId(occ)), [count, setCnt] = useState(had), linkText = useRef('');
   const up = (p: Partial<typeof init>) => { setErr(''); setS((x) => ({ ...x, ...p })); };
@@ -191,7 +191,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, icon: v.icon, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
       const hid = store.settings.hidden;
       if (hid.includes(v.cal)) void store.setSettings({ hidden: hid.filter((x) => x !== v.cal) });
-      closeAll();
+      finish();
       if (count) setCount(e.id, true);
       set({ date: dayOf(v.start) });
       void run([{ table: 'events', after: e }, ...attach(e.id, v.cal)], t('saved'));
@@ -211,9 +211,9 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     if (v.allDay !== o.allDay) p.all_day = v.allDay;
     if (v.start !== o.start || v.end !== o.end) { p.start = v.start; p.end = v.end; }
     const newFiles = files.some((a) => !('event_id' in a)) || removed.length > 0;
-    if (!Object.keys(p).length) { closeAll(); if (newFiles) void run(attach(occ.masterId ?? src!.id, src!.calendar_id), t('saved')); return; }
+    if (!Object.keys(p).length) { finish(); if (newFiles) void run(attach(occ.masterId ?? src!.id, src!.calendar_id), t('saved')); return; }
     const go = (scope: 'one' | 'following' | 'all') => {
-      closeAll();
+      finish();
       // Attachment changes come first, so that a split or moved series copies the right ones.
       void (async () => {
         const a = newFiles ? await store.commit(attach(occ.masterId ?? src!.id, src!.calendar_id)) : [];
@@ -231,7 +231,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const dateIn = (x: number, on: (n: number) => void, lab: string, min?: number) => <DateField label={lab} value={x} min={min} onPick={on} />;
   const timeIn = (x: number, on: (n: number) => void, lab: string) => <TimeField label={lab} value={x} onPick={(ms) => on(dayOf(x) + ms)} />;
   return (
-    <Dialog title={occ ? t('editEv') : t('newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current && !count) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
+    <Dialog title={occ ? t('editEv') : t(draft?.rrule ? 'newSeries' : 'newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current && !count) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input class="inp title" aria-label={t('title')} placeholder={t(occ ? 'title' : 'titlePh')} value={s.title} maxLength={1000} autofocus={!occ} autocomplete="off" onInput={(e) => up({ title: e.currentTarget.value })} />
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}
