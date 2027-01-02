@@ -126,7 +126,18 @@ function useSize(ref: RefObject<HTMLElement | null>) {
 
 export const Month = ({ date, wide }: { date: number; wide: boolean }) => (store.settings.monthScroll === 'x' ? <MonthPages key="x" date={date} wide={wide} /> : !wide && store.settings.look === 'glass' ? <RoomyMonths key="g" date={date} /> : <MonthList key="y" date={date} wide={wide} />);
 
-/** Up and down: the weeks run on without a break. */
+/**
+ * The first week of a month, if the list has stopped close to it: a little over a week before it, or just past it. Going
+ * on from the top of a month never leads back to it, otherwise a mouse wheel turned step by step would not get away.
+ */
+function monthNear(pos: number, from: number) {
+  const m = month1(W0 + (Math.floor(pos) * 7 + 6) * DAY), here = rowOf(m), next = rowOf(month1(m, 1)), down = pos > from;
+  if (next - pos <= (down ? 1.25 : 0.5)) return Math.abs(next - from) < 0.1 && next - pos > 0.15 ? null : next;
+  if (pos - here <= (down ? 0.5 : 1.25)) return Math.abs(here - from) < 0.1 && pos - here > 0.15 ? null : here;
+  return null;
+}
+
+/** Up and down: the weeks run on without a break. On a computer they come to rest at the top of a month if one is near. */
 function MonthList({ date, wide }: { date: number; wide: boolean }) {
   const first = month1(date), ref = useRef<HTMLDivElement>(null), [full, w] = useSize(ref), h = Math.floor(full / 6), [ghost, setGhost] = useState<Ghost | null>(null);
   const [at] = useEndless({ ref, axis: 'y', size: h, first: rowOf(first), jump: ui.jump, near: 7, onUser: (pos) => {
@@ -134,7 +145,7 @@ function MonthList({ date, wide }: { date: number; wide: boolean }) {
     const m = month1(W0 + (Math.round(pos) + 2) * 7 * DAY + 3 * DAY);
     if (m !== month1(ui.date)) set({ date: inside(m, month1(m, 1)) });
     return rowOf(month1(ui.date));
-  } });
+  }, rest: wide ? monthNear : undefined });
   const r0 = Math.max(0, at - 2), r1 = Math.min(WEEKS, at + 9), from = W0 + (Math.floor(at / 8) * 8 - 8) * 7 * DAY;
   const base = h ? store.occurrences(from, from + 32 * 7 * DAY) : [], occs = useMemo(() => sortDay(withGhost(base, ghost)), [base, ghost]);
   return (

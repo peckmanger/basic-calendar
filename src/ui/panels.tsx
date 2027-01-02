@@ -28,7 +28,7 @@ export function CalendarList() {
     const on = !s.hidden.includes(c.id);
     return (
       <div class="calrow" key={c.id}>
-        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{c.id === saugerCal() && <span class="sub"><EvIcon n="edelweiss" s={19} /></span>}{store.members.some((m) => m.calendar_id === c.id) && <span class="sub"><Icon n="people" s={17} /></span>}</button>
+        <button type="button" role="switch" aria-checked={on} class="row" onClick={() => void store.setSettings({ hidden: flip(s.hidden, c.id) })}><i class={`box c-${store.color(c)}${on ? ' on' : ''}`}>{on && <Icon n="check" s={14} w={3.4} />}</i><span class="grow el">{c.name}</span>{c.id === saugerCal() && <span class="sub mark"><EvIcon n="edelweiss" s={19} /></span>}{store.members.some((m) => m.calendar_id === c.id) && <span class="sub mark"><Icon n="people" s={17} /></span>}</button>
         <IconBtn n="dots" s={18} label={`${t('editCal')}: ${c.name}`} onClick={() => { set({ drawer: false }); push({ k: 'calendar', cal: c }); }} />
       </div>
     );
