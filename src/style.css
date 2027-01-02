@@ -199,6 +199,9 @@ dialog { border: 0; padding: 0; color: var(--ink); background: none; max-width: 
 .mapart .case { stroke: var(--mc); } .mapart .m-r1.case { stroke-width: 13; } .mapart .m-r2.case { stroke-width: 11; } .mapart .m-r3.case { stroke-width: 8.6; } .mapart .m-r4.case { stroke-width: 4.8; }
 .mapart text { font-size: 10.5px; font-weight: 500; fill: var(--sub); stroke: var(--mr); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; } .mpin path { fill: var(--cs, var(--accent)); stroke: var(--panel); stroke-width: 2; } .mpin circle { fill: var(--panel); }
 .hc { --hol: color-mix(in oklab, var(--cs) 62%, var(--ink)); }
+/* A holiday as a flag beside the number. Its foot stands on the line of the digits and its top reaches theirs. */
+.cell.flagged:not(.now) .dn { color: var(--hol); } .hflag { display: inline-block; width: 0; white-space: nowrap; } .hflag svg { display: inline-block; height: .72em; width: .586em; margin-left: .2em; vertical-align: baseline; overflow: visible; }
+.cell.flagged.now .dn { position: relative; } .cell.flagged.now .hflag svg { position: absolute; left: calc(100% + 1px); top: 50%; margin: 0; transform: translateY(-50%); height: .6em; width: .49em; color: var(--hol); }
 
 /* Events from other people's calendars: outlined instead of filled */
 :is(.chip, .ev).shared { background: color-mix(in oklab, var(--cs) 15%, var(--bg)); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--cs); } .ev.shared { box-shadow: inset 0 0 0 1.5px var(--cs), inset 5px 0 0 var(--cs), 0 0 0 1px var(--bg); padding-left: 10px; } .chip.shared:not(.timed) { box-shadow: inset 0 0 0 1.5px var(--cs), inset 4px 0 0 var(--cs); padding-left: 8px; } .phone .month .chip.shared { padding-left: 6px; }

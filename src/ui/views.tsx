@@ -9,9 +9,10 @@ import { type Ghost, headOf, justDragged, startDrag } from './drag.ts';
 import { readCall } from '../lib/video.ts';
 import { EvIcon } from './bits.tsx';
 import { iconOf } from '../lib/icons.ts';
+import { SHAPES } from '../lib/iconshapes.ts';
 import { RoomyMonths, RoomyWeek } from './roomy.tsx';
 import { useEndless } from './scroll.ts';
-import { colorOf, duplicate, holColor, holidayOn, holText, moveOcc, push, removeOcc, set, tapSlot, ui } from './state.ts';
+import { colorOf, duplicate, flagOn, holCell, holColor, holidayOn, holText, moveOcc, push, removeOcc, set, tapSlot, ui } from './state.ts';
 
 export const px = (n: number) => n + 'px';
 export const open = (occ: Occ) => () => { if (!justDragged()) push({ k: 'details', occ }); };
@@ -30,10 +31,10 @@ function useNow() {
 
 interface Bar { occ: Occ | null; hol?: string; a: number; b: number; lane: number; cutL: boolean; cutR: boolean }
 /** Packs day-spanning events and holidays of a row of days into lanes. */
-export function bars(days: number[], occs: Occ[]): Bar[] {
+export function bars(days: number[], occs: Occ[], hol: (d: number) => string | null = holidayOn): Bar[] {
   const from = days[0], n = days.length, out: Bar[] = [], used: boolean[][] = [];
   const place = (a: number, b: number) => { let l = 0; for (;; l++) { used[l] ??= []; let free = true; for (let i = a; i <= b; i++) if (used[l][i]) free = false; if (free) { for (let i = a; i <= b; i++) used[l][i] = true; return l; } } };
-  days.forEach((d, i) => { const h = holidayOn(d); if (h) out.push({ occ: null, hol: h, a: i, b: i, lane: place(i, i), cutL: false, cutR: false }); });
+  days.forEach((d, i) => { const h = hol(d); if (h) out.push({ occ: null, hol: h, a: i, b: i, lane: place(i, i), cutL: false, cutR: false }); });
   for (const o of occs) {
     const a = Math.round((dayOf(o.start) - from) / DAY), b = Math.round((lastDay(o) - from) / DAY);
     if (b < 0 || a >= n) continue;
@@ -49,6 +50,12 @@ const W0 = monday(Date.UTC(1950, 0, 1)), WEEKS = Math.floor((Date.UTC(2100, 0, 1
 const rowOf = (d: number) => Math.max(0, Math.min(WEEKS - 6, Math.round((monday(d) - W0) / (7 * DAY))));
 /** The date to keep while scrolling: today if it is in view, otherwise the first day. */
 export const inside = (from: number, to: number) => { const td = today(); return td >= from && td < to ? td : from; };
+
+/** Holidays that are written out in the month view. */
+export const nameOn = (d: number) => (flagOn(d) ? null : holidayOn(d));
+export const dayLabel = (d: number) => { const h = flagOn(d), l = f(d, { weekday: 'long', day: 'numeric', month: 'long' }); return { 'aria-label': h ? `${l}, ${h}` : l, title: h ?? undefined }; };
+/** The number of a day. A flag stands on the same line and is as tall as the digits; it takes no width, so the number stays in the middle. */
+export const DayNo = ({ d, children }: { d: number; children: ComponentChildren }) => (flagOn(d) ? <span>{children}<i class="hflag"><svg viewBox="3.75 1.55 17.25 21.2" fill="currentColor" aria-hidden="true"><path d={SHAPES.flag} /></svg></i></span> : <>{children}</>);
 
 const pen = document.createElement('canvas').getContext('2d');
 /** Whether a title needs more than one line in a day of the month view on a computer. */
@@ -80,7 +87,7 @@ function roomFor(b: Bar[], days: number, max: number, w: number) {
 /** One row of the month view. */
 function Week({ r, top, h, w, first, wide, base, occs, ghost, setGhost }: { r: number; top: number; h: number; /** Width of the whole row. */ w: number; first: number; wide: boolean; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
   const lane = wide ? 21 : 18, head = wide ? 32 : 29, max = Math.max(1, Math.floor((h - head - 2) / lane)), td = today();
-  const days = Array.from({ length: 7 }, (_, i) => W0 + (r * 7 + i) * DAY), b = bars(days, occs), room = wide && w ? roomFor(b, 7, max, w / 7 - 4) : null;
+  const days = Array.from({ length: 7 }, (_, i) => W0 + (r * 7 + i) * DAY), b = bars(days, occs, nameOn), room = wide && w ? roomFor(b, 7, max, w / 7 - 4) : null;
   const count = days.map((_, i) => b.filter((x) => x.a <= i && x.b >= i).length);
   const limit = days.map((_, i) => (count[i] > max || b.some((x) => x.a <= i && x.b >= i && x.lane >= max) ? max - 1 : max));
   return (
@@ -88,8 +95,8 @@ function Week({ r, top, h, w, first, wide, base, occs, ghost, setGhost }: { r: n
       {days.map((d, i) => {
         const out = month1(d) !== first, one = new Date(d).getUTCDate() === 1, hidden = b.filter((x) => x.a <= i && x.b >= i && x.lane >= limit[i]).length;
         return (
-          <div key={d} data-day={d} class={'cell' + (i > 4 ? ' we' : '') + (out ? ' out' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
-            <button type="button" class={'dn' + (one ? ' one' : '')} aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</button>
+          <div key={d} data-day={d} class={'cell' + (i > 4 ? ' we' : '') + (out ? ' out' : '') + (d === td ? ' now' : '') + holCell(d)} onClick={(e) => { if (justDragged()) return; if (ui.clip || wide) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
+            <button type="button" class={'dn' + (one ? ' one' : '')} {...dayLabel(d)} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}><DayNo d={d}>{one ? f(d, { day: 'numeric', month: 'short' }) : new Date(d).getUTCDate()}</DayNo></button>
             {hidden > 0 && <button type="button" class="more" style={{ top: px(head + (max - 1) * lane) }} aria-label={t('moreAria', hidden)} onClick={(e) => { e.stopPropagation(); openDay(d, e.currentTarget); }}>{t('more', hidden)}</button>}
           </div>
         );

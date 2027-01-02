@@ -9,14 +9,14 @@ import { EvIcon } from './bits.tsx';
 import { type Ghost, justDragged, startDrag } from './drag.ts';
 import { openDay } from './motion.ts';
 import { useEndless } from './scroll.ts';
-import { colorOf, holColor, holidayOn, holText, moveOcc, set, tapSlot, ui } from './state.ts';
-import { bars, can, DayNames, inside, label, long, open, px, sortDay, withGhost } from './views.tsx';
+import { colorOf, holColor, holCell, moveOcc, set, tapSlot, ui } from './state.ts';
+import { bars, can, dayLabel, DayNames, DayNo, inside, label, long, nameOn, open, px, sortDay, withGhost } from './views.tsx';
 
 const HEAD = 46, LINE = 19, BOX = 44, MORE = 15;
 /** One week, only with the days that belong to the month. */
 export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: { from: number; month: number; top: number; h: number; base: Occ[]; occs: Occ[]; ghost: Ghost | null; setGhost: (g: Ghost | null) => void }) {
   const end = month1(month, 1), a = Math.max(from, month), days = Array.from({ length: Math.round((Math.min(from + 7 * DAY, end) - a) / DAY) }, (_, i) => a + i * DAY), off = Math.round((a - from) / DAY), td = today();
-  const spans = bars(days, occs.filter(long)), room = h - HEAD - 3, max = Math.max(1, Math.floor(room / LINE));
+  const spans = bars(days, occs.filter(long), nameOn), room = h - HEAD - 3, max = Math.max(1, Math.floor(room / LINE));
   // Per day: whole-day bars first, below them the events with a time, as large as the room allows.
   const cols = days.map((d, i) => {
     const mine = spans.filter((x) => x.a <= i && x.b >= i), timed = occs.filter((o) => !long(o) && o.start < d + DAY && o.start >= d);
@@ -29,8 +29,8 @@ export function RoomyWeek({ from, month, top, h, base, occs, ghost, setGhost }: 
   return (
     <div class="wk roomy" style={{ top: px(top), height: px(h) }}>
       {days.map((d, i) => (
-        <div key={d} data-day={d} style={{ gridColumn: off + i + 1 }} class={'cell' + (off + i > 4 ? ' we' : '') + (d === td ? ' now' : '') + (holidayOn(d) ? holText() : '')} onClick={(e) => { if (justDragged()) return; if (ui.clip) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
-          <button type="button" class="dn" aria-label={f(d, { weekday: 'long', day: 'numeric', month: 'long' })} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}>{new Date(d).getUTCDate()}</button>
+        <div key={d} data-day={d} style={{ gridColumn: off + i + 1 }} class={'cell' + (off + i > 4 ? ' we' : '') + (d === td ? ' now' : '') + holCell(d)} onClick={(e) => { if (justDragged()) return; if (ui.clip) tapSlot({ start: d, end: d + DAY, allDay: true }); else openDay(d, e.currentTarget); }}>
+          <button type="button" class="dn" {...dayLabel(d)} onClick={(e) => { if (ui.clip) return; e.stopPropagation(); openDay(d, e.currentTarget); }}><DayNo d={d}>{new Date(d).getUTCDate()}</DayNo></button>
         </div>
       ))}
       {shown.map((x) => {

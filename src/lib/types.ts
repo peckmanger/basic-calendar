@@ -12,7 +12,7 @@ export interface CalSet { id: string; name: string; cals: string[] }
 /** Whose appointments are copied from the Sauger app, and when that last worked. */
 export interface SaugerLink { url: string; name: string; at: string; /** Clock times such as 09:00. */ start?: string; end?: string }
 export interface Settings {
-  lang: 'de' | 'en'; look: 'classic' | 'glass'; theme: 'auto' | 'light' | 'dark'; monthScroll: 'x' | 'y'; holidays: boolean; state: string; holidayColor: string; tzHome: string; tzMore: string[]; tzNow: string; tzUntil: string;
+  lang: 'de' | 'en'; look: 'classic' | 'glass'; theme: 'auto' | 'light' | 'dark'; monthScroll: 'x' | 'y'; holidays: boolean; state: string; holidayColor: string; /** A flag beside the number instead of the name in the month view. */ holidayFlag: boolean; tzHome: string; tzMore: string[]; tzNow: string; tzUntil: string;
   hidden: string[]; muted: string[]; colors: Record<string, string>; sets: CalSet[]; sauger: SaugerLink | null;
   /** The calendar new events start in; empty means the one used last. */
   defCal: string;

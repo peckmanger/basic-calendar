@@ -10,7 +10,7 @@ import { deviceZone, hashId, setZone, uid, zone } from './util.ts';
 const DB = 'basic-calendar';
 export const LOCAL_USER = 'local';
 export const COLORS = ['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'sky', 'cyan', 'teal', 'mint', 'lime', 'olive', 'amber', 'coral', 'crimson', 'pink', 'magenta', 'lavender', 'indigo', 'navy', 'brown', 'sand', 'grey', 'graphite'];
-const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '', remind: [1440], remindAll: [900], count: [] };
+const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', holidayFlag: false, tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '', remind: [1440], remindAll: [900], count: [] };
 /** What calendars started with before the default could be chosen. */
 const BEFORE = { remind: [15], remindAll: [-540] };
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));

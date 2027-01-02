@@ -91,6 +91,11 @@ export const holColor = () => 'c-' + store.settings.holidayColor;
 /** For the number of a holiday: takes the chosen colour, if there is one. */
 export const holText = () => (store.settings.holidayColor === 'hol' ? ' hol' : ' hol hc ' + holColor());
 
+/** The name of a holiday that the month view shows only as a flag beside the number. */
+export const flagOn = (day: number) => (store.settings.holidayFlag ? holidayOn(day) : null);
+/** What a day of the month view gets for its holiday. */
+export const holCell = (day: number) => (flagOn(day) ? ' hol hc flagged ' + holColor() : holidayOn(day) ? holText() : '');
+
 export function openFromLink(id?: string | null, date?: string | null) {
   if (date && /^\d{4}-\d\d-\d\d$/.test(date)) set({ date: fromYmd(date), view: 'day', panels: [] });
   if (!id || !date) return;
