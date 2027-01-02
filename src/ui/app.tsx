@@ -9,7 +9,7 @@ import { addMonths, dayOf, DAY, HOUR, month1, now, today, weekNo } from '../lib/
 import { Auth } from './auth.tsx';
 import { Icon, IconBtn, Logo, Segs, useMedia, useStore } from './bits.tsx';
 import { Details, Editor, ScopeDialog } from './event.tsx';
-import { CalendarDialog, CalendarList, HolidayDialog, SearchDialog, SetDialog, SettingsDialog } from './panels.tsx';
+import { CalendarDialog, CalendarList, HolidayDialog, SearchDialog, SeriesDialog, SetDialog, SettingsDialog } from './panels.tsx';
 import { ImportDialog } from './import.tsx';
 import { SaugerDialog } from './sauger.tsx';
 import { FlightDialog } from './flights.tsx';
@@ -94,7 +94,7 @@ function Main({ wide, glass }: { wide: boolean; glass: boolean }) {
       </div>
       {!wide && (glass ? <nav class="float">{segs}<button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={26} w={2.4} /></button></nav> : <button type="button" class="fab" aria-label={t('newEv')} onClick={newEv}><Icon n="plus" s={28} w={2.4} /></button>)}
       {!wide && ui.drawer && <Drawer />}
-      {ui.panels.map((p, i) => p.k === 'share' ? <ShareDialog key={i} occ={p.occ} /> : p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'import' ? <ImportDialog key={i} sources={p.sources} /> : p.k === 'sauger' ? <SaugerDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : <SearchDialog key={i} />)}
+      {ui.panels.map((p, i) => p.k === 'share' ? <ShareDialog key={i} occ={p.occ} /> : p.k === 'details' ? <Details key={i + p.occ.key} occ={p.occ} /> : p.k === 'editor' ? <Editor key={i} occ={p.occ} draft={p.draft} /> : p.k === 'scope' ? <ScopeDialog key={i} title={p.title} run={p.run} /> : p.k === 'calendar' ? <CalendarDialog key={i} cal={p.cal} /> : p.k === 'set' ? <SetDialog key={i} set={p.set} /> : p.k === 'zones' ? <ZoneDialog key={i} /> : p.k === 'zonepick' ? <ZonePicker key={i} title={p.title} pick={p.pick} /> : p.k === 'holidays' ? <HolidayDialog key={i} /> : p.k === 'flight' ? <FlightDialog key={i + (p.back ? 'b' : '')} occ={p.occ} back={p.back} /> : p.k === 'import' ? <ImportDialog key={i} sources={p.sources} /> : p.k === 'sauger' ? <SaugerDialog key={i} /> : p.k === 'settings' ? <SettingsDialog key={i} /> : p.k === 'series' ? <SeriesDialog key={i} /> : <SearchDialog key={i} />)}
       <Bars />
     </div>
   );

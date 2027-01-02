@@ -5,15 +5,15 @@ import type { Source } from '../lib/importer.ts';
 import type { Port } from '../lib/flights.ts';
 import { tripItems } from '../lib/trips.ts';
 import type { Calendar, CalSet, Occ } from '../lib/types.ts';
-import { today, ymd, fromYmd } from '../lib/util.ts';
+import { dayOf, fromYmd, HOUR, now, today, ymd } from '../lib/util.ts';
 import { holidays } from '../lib/holidays.ts';
 
 export type View = 'year' | 'month' | 'week' | 'd3' | 'd2' | 'day';
 export const SPAN: Record<string, number> = { week: 7, d3: 3, d2: 2, day: 1 };
-export interface Draft { start: number; end: number; allDay: boolean }
+export interface Draft { start: number; end: number; allDay: boolean; rrule?: string }
 export type Panel =
   | { k: 'details'; occ: Occ } | { k: 'share'; occ: Occ } | { k: 'editor'; occ: Occ | null; draft?: Draft } | { k: 'scope'; title: string; run: (s: Scope) => void }
-  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'sauger' } | { k: 'import'; sources: Source[] } | { k: 'search' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
+  | { k: 'calendar'; cal: Calendar | null } | { k: 'set'; set: CalSet | null } | { k: 'settings' } | { k: 'sauger' } | { k: 'import'; sources: Source[] } | { k: 'search' } | { k: 'series' } | { k: 'zones' } | { k: 'zonepick'; title: string; pick: (tz: string) => void } | { k: 'holidays' } | { k: 'flight'; occ: Occ | null; back?: { from: Port; to: Port; day: number; cal: string } };
 export interface Snack { id: number; text: string; undo?: Change[]; action?: { label: string; run: () => void } }
 
 const saved = localStorage.getItem('basic-calendar:view') as View | null;
@@ -36,6 +36,10 @@ export const push = (p: Panel) => set({ panels: [...ui.panels, p], snack: null }
 export const pop = () => set({ panels: ui.panels.slice(0, -1) });
 export const replace = (p: Panel) => set({ panels: [...ui.panels.slice(0, -1), p] });
 export const closeAll = () => set({ panels: [] });
+/** Closes everything after a change, but goes back to the list of recurring events if the change began there. */
+export const finish = () => set({ panels: ui.panels.filter((p) => p.k === 'series').slice(0, 1) });
+/** A new event that repeats weekly until something else is chosen. Without a weekday in the rule it follows the date. */
+export const newSeries = () => { const at = Math.ceil(now() / HOUR) * HOUR, start = today() + (at - dayOf(at)); push({ k: 'editor', occ: null, draft: { start, end: start + HOUR, allDay: false, rrule: 'FREQ=WEEKLY' } }); };
 
 export function snack(text: string, undo?: Change[], action?: Snack['action']) {
   clearTimeout(timer);
@@ -61,7 +65,7 @@ export function withScope(occ: Occ, title: string, fn: (s: Scope) => void) {
 export function moveOcc(occ: Occ, p: Patch) {
   withScope(occ, t('scopeEdit'), (s) => void run(editEvent(store, occ, p, s), t('moved', fDay(p.start!) + (occ.allDay ? '' : ', ' + new Date(p.start!).toISOString().slice(11, 16)))));
 }
-export function removeOcc(occ: Occ) { withScope(occ, t('scopeDel'), (s) => { closeAll(); void run(deleteEvent(store, occ, s), t('deleted')); }); }
+export function removeOcc(occ: Occ) { withScope(occ, t('scopeDel'), (s) => { finish(); void run(deleteEvent(store, occ, s), t('deleted')); }); }
 export function paste(day: number) {
   if (!ui.clip) return;
   const c = ui.clip.ev.calendar_id, cal = store.canEdit(c) ? c : store.newCal;
