@@ -73,11 +73,11 @@ export function ZonePicker({ title, pick }: { title: string; pick: (tz: string) 
   );
 }
 
-/** The same time in the standard zone and in the zone the event was made in, where those differ from the one on screen. */
-export function OtherTimes({ occ, start, end }: { occ?: Occ; start: number; end: number }) {
-  const utc = wallToUtc(start, zone()), out: string[] = [];
-  for (const tz of new Set([store.home, occ?.ev.tz ?? store.home])) {
-    if (tz === zone() || !diffText(tz, zone(), utc)) continue;
+/** The same time in the standard zone, in the zone the event was made in and in the one in use, where those differ from the zone the times are given in. */
+export function OtherTimes({ occ, start, end, from = zone() }: { occ?: Occ; start: number; end: number; from?: string }) {
+  const utc = wallToUtc(start, from), out: string[] = [];
+  for (const tz of new Set([store.home, occ?.ev.tz ?? store.home, zone()])) {
+    if (tz === from || !diffText(tz, from, utc)) continue;
     const a = utcToWall(utc, tz), b = a + end - start;
     out.push(t('zIn', zoneName(tz), `${dayOf(a) === dayOf(start) ? '' : fDay(a) + ', '}${fTime(a)} – ${fTime(b)}`));
   }

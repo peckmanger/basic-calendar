@@ -6,8 +6,8 @@ import type { Attachment, Ev, Occ, Table, Tables } from './types.ts';
 import { dayOf, hashId, toMs, toWall, zone, uid } from './util.ts';
 
 export type Scope = 'one' | 'following' | 'all';
-/** start and end are wall times on this device. */
-export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'video_url' | 'links' | 'flight' | 'icon' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day'>> & { start?: number; end?: number };
+/** start and end are wall times in the zone in use. A new event may name another zone, and its times then count there. An edit may only name one for an event that does not repeat. */
+export type Patch = Partial<Pick<Ev, 'title' | 'notes' | 'video_url' | 'links' | 'flight' | 'icon' | 'location' | 'lat' | 'lng' | 'calendar_id' | 'reminders' | 'rrule' | 'all_day' | 'tz'>> & { start?: number; end?: number };
 export type Item = { [T in Table]: { table: T; after: Tables[T] } }[Table];
 export interface Source { events: Map<string, Ev>; overrides(id: string): Ev[]; files(e: Ev): Attachment[] }
 

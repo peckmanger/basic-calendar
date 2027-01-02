@@ -9,11 +9,11 @@ import type { Ev, Occ } from '../lib/types.ts';
 import { DAY, dayOf, fromYmd, HOUR, now, wd, ymd, zone } from '../lib/util.ts';
 import { Dialog, EvIcon, Icon, IconBtn, Switch } from './bits.tsx';
 import { FileRow, type NewFile, takeFiles } from './files.tsx';
-import { convert } from '../../supabase/functions/_shared/recurrence.ts';
+import { convert, wallToUtc } from '../../supabase/functions/_shared/recurrence.ts';
 import { type Link, LINKS_MAX, makeLink } from '../lib/links.ts';
 import { flightOf } from '../lib/flights.ts';
 import { readCall } from '../lib/video.ts';
-import { zoneName } from '../lib/zones.ts';
+import { diffText, zoneName } from '../lib/zones.ts';
 import { CallCard, CallField, LinkCards, LinksField } from './links.tsx';
 import { away, OtherTimes } from './zones.tsx';
 import { FlightCard } from './flights.tsx';
@@ -164,7 +164,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
       ? { title: src!.title, allDay: occ.allDay, start: occ.start, end: occ.end, loc: { location: src!.location, lat: src!.lat, lng: src!.lng }, notes: src!.notes, video: src!.video_url, icon: src!.icon ?? '', links: src!.links, cal: src!.calendar_id, rrule: toShown(master?.rrule ?? src!.rrule), rem: src!.reminders }
       : { title: '', allDay: d.allDay, start: d.start, end: d.end, loc: { location: '', lat: null as number | null, lng: null as number | null }, notes: '', video: '', icon: '', links: [] as Link[], cal: '', rrule: d.rrule ?? null as string | null, rem: null as number[] | null };
   }, []);
-  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), had = !!occ && store.settings.count.includes(countId(occ)), [count, setCnt] = useState(had), linkText = useRef('');
+  const [raw, setS] = useState(init), [auto, setAuto] = useState(!occ), [files, setFiles] = useState<NewFile[]>(() => (src ? store.files(src) : [])), [removed, setRemoved] = useState<NewFile[]>([]), [err, setErr] = useState(''), had = !!occ && store.settings.count.includes(countId(occ)), [count, setCnt] = useState(had), linkText = useRef(''), [atHome, setAtHome] = useState(false), [rule0, setRule0] = useState(init.rrule);
   const up = (p: Partial<typeof init>) => { setErr(''); setS((x) => ({ ...x, ...p })); };
   const byHand = (p: Partial<typeof init>) => { setAuto(false); if (q && auto) p = { title: q.title, ...p }; up(p); };
   const q = useMemo(() => (auto && raw.title ? quickAdd(raw.title, now(), dayOf(init.start)) : null), [auto, raw.title]);
@@ -173,6 +173,16 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const s = { ...raw, cal: raw.cal || store.newCal };
   const v = q ? { ...s, title: q.title, start: q.start, end: q.end, allDay: q.allDay, rrule: q.rrule ?? s.rrule, loc: q.location ? { location: q.location, lat: null, lng: null } : s.loc } : s;
   const cal = store.calendars.get(v.cal), rem = v.rem ?? (v.allDay ? cal?.reminders_all_day : cal?.reminders) ?? [];
+  // The times in the fields can be meant in the standard zone instead of the one in use. Everything outside the form needs them in the one in use.
+  const tz = atHome && !v.allDay ? store.home : zone(), start = convert(v.start, tz, zone()), end = start + (v.end - v.start);
+  // Typed times keep their digits. An event that exists and was not moved stays at its moment, so its times are converted.
+  const flip = () => {
+    if (occ && start === init.start && end === init.end) {
+      const x = convert(start, zone(), atHome ? zone() : store.home), turn = (r: string | null) => r && shiftRule(r, v.start, x);
+      up({ start: x, end: x + (v.end - v.start), rrule: turn(v.rrule) }); setRule0(turn(rule0));
+    }
+    setAtHome(!atHome);
+  };
   const setStart = (x: number) => byHand({ start: x, end: x + (v.end - v.start), allDay: v.allDay, rrule: v.rrule, loc: v.loc });
   const setEnd = (x: number) => byHand({ start: v.start, end: x, allDay: v.allDay, rrule: v.rrule, loc: v.loc });
   const setAll = (on: boolean) => byHand(on ? { allDay: true, start: dayOf(v.start), end: dayOf(Math.max(v.start, v.end - 1)) + DAY, rrule: v.rrule, rem: null } : { allDay: false, start: dayOf(v.start) + 9 * HOUR, end: dayOf(v.end - 1) + 10 * HOUR, rrule: v.rrule, rem: null });
@@ -188,12 +198,12 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     localStorage.setItem('basic-calendar:cal', v.cal);
     const attach = (id: string, c: string): Item[] => [...files.filter((a) => !('event_id' in a)).map((a) => ({ table: 'attachments' as const, after: { ...a, event_id: id, calendar_id: c } })), ...removed.map((a) => ({ table: 'attachments' as const, after: { ...store.attachments.get(a.id)!, deleted: true } }))];
     if (!occ) {
-      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, icon: v.icon, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
+      const e = newEvent({ title: v.title.trim(), all_day: v.allDay, tz, start: v.start, end: v.end, ...v.loc, notes: v.notes, video_url: video, links, icon: v.icon, calendar_id: v.cal, rrule: v.rrule, reminders: v.rem });
       const hid = store.settings.hidden;
       if (hid.includes(v.cal)) void store.setSettings({ hidden: hid.filter((x) => x !== v.cal) });
       finish();
       if (count) setCount(e.id, true);
-      set({ date: dayOf(v.start) });
+      set({ date: dayOf(start) });
       void run([{ table: 'events', after: e }, ...attach(e.id, v.cal)], t('saved'));
       return;
     }
@@ -203,13 +213,16 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
     if (v.notes !== o.notes) p.notes = v.notes;
     if (v.loc.location !== o.loc.location || v.loc.lat !== o.loc.lat) Object.assign(p, v.loc);
     if (v.cal !== o.cal) p.calendar_id = v.cal;
-    if (v.rrule !== o.rrule) p.rrule = v.rrule && !v.allDay && !occ.allDay ? shiftRule(v.rrule, v.start, convert(v.start, zone(), src!.tz)) : v.rrule;
+    // A series stays in its own zone: its changed and skipped days are kept in that one.
+    const moved = tz !== zone() && !occ.masterId && tz !== src!.tz;
+    if (moved) p.tz = tz;
+    if (v.rrule !== rule0) p.rrule = v.rrule && !v.allDay && !occ.allDay ? shiftRule(v.rrule, v.start, convert(v.start, tz, p.tz ?? src!.tz)) : v.rrule;
     if (v.icon !== o.icon) p.icon = v.icon;
     if (video !== o.video) p.video_url = video;
     if (links !== o.links) p.links = links;
     if (JSON.stringify(v.rem) !== JSON.stringify(o.rem)) p.reminders = v.rem;
     if (v.allDay !== o.allDay) p.all_day = v.allDay;
-    if (v.start !== o.start || v.end !== o.end) { p.start = v.start; p.end = v.end; }
+    if (moved || start !== o.start || end !== o.end) { p.start = start; p.end = end; }
     const newFiles = files.some((a) => !('event_id' in a)) || removed.length > 0;
     if (!Object.keys(p).length) { finish(); if (newFiles) void run(attach(occ.masterId ?? src!.id, src!.calendar_id), t('saved')); return; }
     const go = (scope: 'one' | 'following' | 'all') => {
@@ -231,7 +244,7 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
   const dateIn = (x: number, on: (n: number) => void, lab: string, min?: number) => <DateField label={lab} value={x} min={min} onPick={on} />;
   const timeIn = (x: number, on: (n: number) => void, lab: string) => <TimeField label={lab} value={x} onPick={(ms) => on(dayOf(x) + ms)} />;
   return (
-    <Dialog title={occ ? t('editEv') : t(draft?.rrule ? 'newSeries' : 'newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current && !count) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
+    <Dialog title={occ ? t('editEv') : t(draft?.rrule ? 'newSeries' : 'newEv')} size="full" onClose={pop} cancel={t('cancel')} down={{ run: () => { if (!occ && raw === init && !files.length && !linkText.current && !count && !atHome) pop(); else save(); }, hint: t('pullSave') }} head={<button type="submit" form="ev" class="prim" disabled={!v.cal}>{t('save')}</button>}>
       <form id="ev" onSubmit={(e) => { e.preventDefault(); save(); }}>
         <input class="inp title" aria-label={t('title')} placeholder={t(occ ? 'title' : 'titlePh')} value={s.title} maxLength={1000} autofocus={!occ} autocomplete="off" onInput={(e) => up({ title: e.currentTarget.value })} />
         {q && <div class="quick" role="status"><Icon n="check" s={18} /><span class="grow"><b>{q.title || t('untitled')}</b><br />{fDay(q.start)}{q.allDay ? `, ${t('allDay')}` : `, ${fTime(q.start)} – ${fTime(q.end)}`}{q.rrule ? ` · ${describe(q.rrule)}` : ''}</span><button type="button" class="ib" aria-label={t('ignore')} title={t('ignore')} onClick={() => setAuto(false)}><Icon n="x" s={18} /></button></div>}
@@ -239,9 +252,10 @@ export function Editor({ occ, draft }: { occ: Occ | null; draft?: Draft }) {
         <Switch on={v.allDay} label={t('allDay')} onChange={setAll} />
         <div class="line dates"><span>{t('starts')}</span>{dateIn(v.start, (d) => setStart(d + (v.start - dayOf(v.start))), t('starts'))}{!v.allDay && timeIn(v.start, setStart, t('starts'))}</div>
         <div class="line dates"><span>{t('ends')}</span>{dateIn(v.allDay ? v.end - DAY : v.end, (d) => setEnd(v.allDay ? d + DAY : d + (v.end - dayOf(v.end))), t('ends'), dayOf(v.start))}{!v.allDay && timeIn(v.end, setEnd, t('ends'))}</div>
-        {!v.allDay && away() && <p class="znote"><Icon n="globe" s={16} /><span>{t('zNote', zoneName(zone()))} <OtherTimes start={v.start} end={v.end} /></span></p>}
+        {!v.allDay && away() && <p class="znote"><Icon n="globe" s={16} /><span class="grow">{t(atHome ? 'zUsed' : 'zNote', zoneName(tz))} <OtherTimes start={v.start} end={v.end} from={tz} /></span>
+          {(atHome || diffText(store.home, zone(), wallToUtc(v.start, zone()))) && <button type="button" class="tag" aria-pressed={atHome} onClick={flip}>{t('zUse', zoneName(store.home))}</button>}</p>}
         {err && <p class="err" role="alert">{err}</p>}
-        <Clash x={{ start: v.start, end: v.end, allDay: v.allDay, cal: v.cal, title: v.title }} self={occ} />
+        <Clash x={{ start, end, allDay: v.allDay, cal: v.cal, title: v.title }} self={occ} />
         <div class="fr"><Icon n="repeat" /><div class="grow"><RepeatEditor value={v.rrule} start={v.start} onChange={(r) => byHand({ start: v.start, end: v.end, allDay: v.allDay, loc: v.loc, rrule: r })} /></div></div>
         <div class="fr"><Icon n="pin" /><div class="grow"><LocationField value={v.loc} onChange={(loc) => up({ loc })} /><MapPreview {...v.loc} cls={'c-' + (cal ? store.color(cal) : 'blue')} /></div></div>
         <div class="fr"><Icon n="video" /><div class="grow"><CallField value={s.video} onChange={(video) => up({ video })} /></div></div>
