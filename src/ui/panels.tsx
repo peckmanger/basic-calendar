@@ -164,6 +164,9 @@ export function SettingsDialog() {
       <h3>{t('notif')}</h3>
       {(ps === 'on' || ps === 'off') ? <div class="srow"><span>{ps === 'on' ? t('notifOn') : t('remind')}</span><button type="button" class={ps === 'on' ? 'link' : 'prim'} onClick={toggle}>{ps === 'on' ? t('notifDisable') : t('notifOff')}</button></div>
         : ps && <p class="sub">{t(({ denied: 'notifDenied', install: 'notifIos', unsupported: 'notifNo', local: 'notifLocal' } as const)[ps])}</p>}
+      <p class="sub">{t('remTimed')}</p><Reminders allDay={false} value={s.remind} onChange={(remind) => void store.setReminders({ remind })} />
+      <p class="sub">{t('remAll')}</p><Reminders allDay value={s.remindAll} onChange={(remindAll) => void store.setReminders({ remindAll })} />
+      <p class="sub">{t('remHint')}</p>
       <h3>{t('impExp')}</h3>
       <label class="filebtn">{t('import')}<input type="file" multiple accept=".ics,.zip,text/calendar,application/zip" onChange={(e) => { const x = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; void doImport(x); }} /></label>
       <p class="sub">{t('impHow')}</p>

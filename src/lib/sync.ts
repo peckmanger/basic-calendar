@@ -33,7 +33,7 @@ class Sync {
   private channel: RealtimeChannel | null = null;
 
   async start() {
-    if (!CLOUD) { await store.seed(); void pullSaugerIfDue(); return; }
+    if (!CLOUD) { await store.seed(); await store.startReminders(); void pullSaugerIfDue(); return; }
     store.onDirty = () => this.soon(400);
     supa.auth.onAuthStateChange((ev) => {
       if (ev === 'PASSWORD_RECOVERY') this.reset = true;
@@ -195,6 +195,7 @@ class Sync {
     }
     await store.setMeta('known', now);
     if (!now.length || !c.data!.some((x) => x.owner === store.user && !x.deleted)) { if (!store.cals.some((x) => store.role(x) === 'owner')) await store.seed(); }
+    await store.startReminders();
   }
 
   private async uploadFiles() {

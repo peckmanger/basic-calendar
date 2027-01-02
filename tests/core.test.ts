@@ -186,6 +186,11 @@ describe('reminders', () => {
     const n = (x: string) => dueReminders([...s.events.values()], [cal], at(x)).length;
     expect([n('2027-01-11T08:45:10Z'), n('2027-01-12T13:45:10Z'), n('2027-01-18T08:45:10Z')]).toEqual([0, 1, 0]);
   });
+  it('follows the calendar for events without reminders of their own, up to 30 days ahead', () => {
+    const e = [mk('2027-02-10T10:00', '2027-02-10T11:00')], n = (reminders: number[], x: string, ev = e) => dueReminders(ev, [{ ...cal, reminders }], at(x)).length;
+    expect([n([1440], '2027-02-09T09:00:10Z'), n([1440], '2027-02-10T08:45:10Z'), n([30 * 1440], '2027-01-11T09:00:10Z')]).toEqual([1, 0, 1]);
+    expect(n([1440], '2027-02-09T09:00:10Z', [{ ...e[0], reminders: [60] }])).toBe(0);
+  });
   it('reminds of all-day events at nine in the morning', () => {
     const e = [mk('2027-01-09T00:00', '2027-01-10T00:00', { all_day: true })];
     expect(dueReminders(e, [cal], at('2027-01-09T08:00:30Z'))).toHaveLength(1);

@@ -10,7 +10,10 @@ import { deviceZone, hashId, setZone, uid, zone } from './util.ts';
 const DB = 'basic-calendar';
 export const LOCAL_USER = 'local';
 export const COLORS = ['blue', 'red', 'yellow', 'green', 'purple', 'orange', 'sky', 'cyan', 'teal', 'mint', 'lime', 'olive', 'amber', 'coral', 'crimson', 'pink', 'magenta', 'lavender', 'indigo', 'navy', 'brown', 'sand', 'grey', 'graphite'];
-const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '', count: [] };
+const DEFAULTS: Settings = { lang: 'de', look: 'classic', theme: 'auto', monthScroll: 'y', holidays: true, state: '', holidayColor: 'hol', tzHome: '', tzMore: [], tzNow: '', tzUntil: '', hidden: [], muted: [], colors: {}, sets: [], sauger: null, defCal: '', remind: [1440], remindAll: [900], count: [] };
+/** What calendars started with before the default could be chosen. */
+const BEFORE = { remind: [15], remindAll: [-540] };
+const same = (a: number[], b: number[]) => a.length === b.length && a.every((x) => b.includes(x));
 
 export interface FileRec { path: string; blob: Blob; uploaded: boolean }
 export interface Change { table: Table; before: Row1 | null; after: Row1 }
@@ -71,6 +74,24 @@ class Store {
   setSettings(p: Partial<Settings>) {
     const old = this.settingsRows.get(this.settingsId)?.data ?? {};
     return this.put('settings', [{ id: this.settingsId, data: { ...old, ...p }, edited_at: '', deleted: false }]);
+  }
+
+  /**
+   * Changes the default reminders. They are kept on the calendars, where the server reads them, so every own calendar that
+   * still has the old default gets the new one. Events without reminders of their own follow their calendar.
+   */
+  setReminders(p: Partial<Pick<Settings, 'remind' | 'remindAll'>>, old: Pick<Settings, 'remind' | 'remindAll'> = this.settings) {
+    const data = { ...this.settingsRows.get(this.settingsId)?.data, ...p }, items: { table: Table; after: Row1 }[] = [{ table: 'settings', after: { id: this.settingsId, data, edited_at: '', deleted: false } }];
+    for (const c of this.cals) {
+      if (this.role(c) !== 'owner') continue;
+      const after = { ...c, reminders: p.remind && same(c.reminders, old.remind) ? p.remind : c.reminders, reminders_all_day: p.remindAll && same(c.reminders_all_day, old.remindAll) ? p.remindAll : c.reminders_all_day };
+      if (after.reminders !== c.reminders || after.reminders_all_day !== c.reminders_all_day) items.push({ table: 'calendars', after });
+    }
+    return this.commit(items);
+  }
+  /** Once per person: calendars that still have the first default (15 minutes) move to the new one. Needs the settings from the server. */
+  async startReminders() {
+    if (!this.settingsRows.get(this.settingsId)?.data.remind) await this.setReminders({ remind: DEFAULTS.remind, remindAll: DEFAULTS.remindAll }, BEFORE);
   }
 
   /** The person's standard zone. */
@@ -174,7 +195,7 @@ class Store {
 
   // ---- accounts
   newCalendar(name: string, color: string, id = uid()): Calendar {
-    return { id, owner: this.user, owner_email: this.email, name, color, reminders: [15], reminders_all_day: [-540], edited_at: '', deleted: false };
+    return { id, owner: this.user, owner_email: this.email, name, color, reminders: this.settings.remind, reminders_all_day: this.settings.remindAll, edited_at: '', deleted: false };
   }
   async seed() {
     if (this.cals.some((c) => this.role(c) === 'owner')) return;
@@ -198,7 +219,7 @@ class Store {
       ...evs.filter((e) => ids.has(e.calendar_id)).map((e) => ({ table: 'events' as const, after: { ...e, calendar_id: ids.get(e.calendar_id)! } })),
       ...atts.filter((a) => ids.has(a.calendar_id)).map((a) => ({ table: 'attachments' as const, after: { ...a, calendar_id: ids.get(a.calendar_id)! } })),
     ]);
-    if (keep) this.firstSettings = { lang: keep.lang, look: keep.look, holidays: keep.holidays, state: keep.state, defCal: used.has(keep.defCal ?? '') ? ids.get(keep.defCal!) ?? '' : '' };
+    if (keep) this.firstSettings = { lang: keep.lang, look: keep.look, holidays: keep.holidays, state: keep.state, ...(keep.remind && { remind: keep.remind, remindAll: keep.remindAll }), defCal: used.has(keep.defCal ?? '') ? ids.get(keep.defCal!) ?? '' : '' };
     this.emit();
   }
   /** Choices made before signing in; used only when the account has none yet. */

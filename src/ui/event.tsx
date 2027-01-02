@@ -26,19 +26,32 @@ import { DateField, Select, TimeField } from './menu.tsx';
 import { closeAll, colorOf, type Draft, pop, push, removeOcc, run, set, snack, ui, withScope, withTrips } from './state.ts';
 
 export function remText(m: number, allDay: boolean): string {
-  if (allDay) return m === -540 ? t('ad0') : m === 900 ? t('ad1') : m === 9540 ? t('ad7') : t('hB', Math.round(m / 60));
-  return m === 0 ? t('at0') : m === 10080 ? t('wB') : m % 1440 === 0 ? t('dB', m / 1440) : m % 60 === 0 ? t('hB', m / 60) : t('minB', m);
+  // All-day reminders come at nine in the morning, so a day before is 15 hours before midnight.
+  if (allDay) { const d = (m + 540) / 1440; return m === -540 ? t('ad0') : m === 900 ? t('ad1') : m === 9540 ? t('ad7') : Number.isInteger(d) ? t('adB', d) : t('hB', Math.round(m / 60)); }
+  return m === 0 ? t('at0') : m === 10080 ? t('wB') : m === 1440 ? t('d1') : m % 1440 === 0 ? t('dB', m / 1440) : m % 60 === 0 ? t('hB', m / 60) : t('minB', m);
 }
 export const REM = { timed: [0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080], all: [-540, 900, 9540] };
+const UNIT = { min: 1, h: 60, d: 1440 };
+/** The server looks this far ahead. */
+const REM_MAX = 30 * 1440;
 
 export function Reminders({ value, allDay, onChange }: { value: number[]; allDay: boolean; onChange: (v: number[]) => void }) {
-  const opts = (allDay ? REM.all : REM.timed).filter((m) => !value.includes(m));
+  const opts = (allDay ? REM.all : REM.timed).filter((m) => !value.includes(m)), [own, setOwn] = useState(false), [n, setN] = useState('2'), [u, setU] = useState<keyof typeof UNIT>('h');
+  const add = (m: number) => { setOwn(false); if (!value.includes(m)) onChange([...value, m].sort((a, b) => a - b)); };
+  const most = allDay ? 30 : Math.floor(REM_MAX / UNIT[u]), num = Number(n), ok = Number.isInteger(num) && num >= 1 && num <= most, take = () => { if (ok) add(allDay ? num * 1440 - 540 : num * UNIT[u]); };
   return (
-    <div class="chips">
-      {value.length === 0 && <span class="sub">{t('remNone')}</span>}
-      {value.map((m) => <span class="tag" key={m}>{remText(m, allDay)}<button type="button" aria-label={`${t('remove')}: ${remText(m, allDay)}`} onClick={() => onChange(value.filter((x) => x !== m))}><Icon n="x" s={15} /></button></span>)}
-      {value.length < 5 && <Select cls="tag add" face={`+ ${t('remind')}`} label={t('remAdd')} value="" items={opts.map((m) => ({ v: String(m), l: remText(m, allDay) }))} onPick={(v) => onChange([...value, +v].sort((a, b) => a - b))} />}
-    </div>
+    <>
+      <div class="chips">
+        {value.length === 0 && <span class="sub">{t('remNone')}</span>}
+        {value.map((m) => <span class="tag" key={m}>{remText(m, allDay)}<button type="button" aria-label={`${t('remove')}: ${remText(m, allDay)}`} onClick={() => onChange(value.filter((x) => x !== m))}><Icon n="x" s={15} /></button></span>)}
+        {value.length < 5 && <Select cls="tag add" face={`+ ${t('remind')}`} label={t('remAdd')} value="" items={[...opts.map((m) => ({ v: String(m), l: remText(m, allDay) })), { v: 'own', l: t('remOwn') }]} onPick={(v) => { if (v === 'own') setOwn(true); else add(+v); }} />}
+      </div>
+      {own && value.length < 5 && <div class="remown">
+        <input class="inp num" type="number" inputMode="numeric" min={1} max={most} autofocus aria-label={t('remOwn')} value={n} onInput={(e) => setN(e.currentTarget.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); take(); } }} />
+        {allDay ? <span>{t('remDays')}</span> : <Select cls="inp short" label={t('remUnit')} value={u} items={[{ v: 'min', l: t('uMin') }, { v: 'h', l: t('uH') }, { v: 'd', l: t('uD') }]} onPick={(v) => setU(v as 'h')} />}
+        <button type="button" class="prim" disabled={!ok} onClick={take}>{t('invite')}</button>
+      </div>}
+    </>
   );
 }
 
