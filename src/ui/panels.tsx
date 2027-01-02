@@ -70,7 +70,7 @@ export function HolidayDialog() {
     </Dialog>
   );
 }
-const HolidayState = () => <div class="fl">{t('germany')}<Select label={t('hols')} value={store.settings.state} items={[{ v: '', l: t('nationwide') }, ...Object.entries(STATES).map(([v, l]) => ({ v, l }))]} onPick={(state) => void store.setSettings({ state })} /></div>;
+const HolidayState = () => <><div class="fl">{t('germany')}<Select label={t('hols')} value={store.settings.state} items={[{ v: '', l: t('nationwide') }, ...Object.entries(STATES).map(([v, l]) => ({ v, l }))]} onPick={(state) => void store.setSettings({ state })} /></div><Switch on={store.settings.holidayFlag} label={t('holFlag')} sub={t('holFlagSub')} onChange={(holidayFlag) => void store.setSettings({ holidayFlag })} /></>;
 
 export function CalendarDialog({ cal }: { cal: Calendar | null }) {
   const live = cal ? store.calendars.get(cal.id) ?? cal : null, own = !live || store.role(live) === 'owner', s = store.settings;
